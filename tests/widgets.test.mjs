@@ -230,7 +230,8 @@ try {
 <div data-dz-widget="tableau" data-source="resume" data-vue="kpi" data-titre="Demandes" data-mesure="total"></div>
 <div data-dz-widget="tableau" data-source="resume" data-vue="kpi" data-titre="Rejets" data-mesure="rejets" data-inverse="true"></div>
 <div data-dz-widget="tableau" data-source="jours" data-vue="courbe" data-titre="Par jour"></div>
-<div data-dz-widget="tableau" data-source="un-point" data-vue="courbe" data-titre="Une seule semaine" id="un-point"></div>
+<div data-dz-widget="tableau" data-source="un-point" data-vue="courbe" data-titre="Demandes par {par} ({dernier} en cours)" id="un-point"></div>
+<div data-dz-widget="tableau" data-source="jours" data-vue="courbe" data-titre="Demandes par {par} ({dernier} en cours)" id="titre-jour"></div>
 <div id="onglet-cache" hidden><div data-dz-widget="tableau" data-source="jours" data-vue="courbe" data-titre="Dans un onglet caché" id="courbe-cachee"></div></div>
 <div data-dz-widget="tableau" data-source="portails" data-vue="barres" data-filtre="source" data-libelles='{"a":"Portail A","b":"Portail B"}'></div>
 <div data-dz-widget="tableau" data-source="portails" data-vue="anneau"></div>
@@ -268,6 +269,9 @@ try {
     const point = p.locator("#un-point svg circle");
     assert.strictEqual(await point.count(), 1, "un point marqué pour une série d'une seule valeur");
     assert.ok(await point.isVisible(), "le point unique est visible");
+    /* le titre suit le groupement que la source a choisi (série « auto » : par jour ou par semaine) */
+    assert.strictEqual((await p.locator("#un-point h3 span").textContent()).trim(), "Demandes par semaine (dernière semaine en cours)");
+    assert.strictEqual((await p.locator("#titre-jour h3 span").textContent()).trim(), "Demandes par jour (dernier jour en cours)");
     /* une courbe dessinée dans un onglet caché (largeur 0) prend sa vraie largeur quand l'onglet s'ouvre (conseil, 23/10) */
     await p.evaluate(() => { document.getElementById("onglet-cache").hidden = false; });
     await p.waitForTimeout(300);

@@ -126,6 +126,21 @@ const refus = async (p, code) => { try { await p; } catch (e) { assert.strictEqu
     assert.strictEqual(r.lignes.reduce((s, l) => s + l.n, 0), 30);
     for (const l of r.lignes) assert.strictEqual(l.n, parJour[l.cle] || 0, `jour ${l.cle}`);
 
+    /* ── fenêtre glissante « j » (7, 30, 90 jours, 12 mois) : période précédente de même durée, jours complétés (Sidy, 23/10) ── */
+    r = await lire("resume", { j: "60" });
+    assert.strictEqual(r.valeurs.total, 30, "les 30 demandes sont dans les 60 derniers jours");
+    assert.ok(r.precedent && r.precedent.total === 0, "période précédente glissante de même durée");
+    /* ── série « auto » : par jour sur un mois ou moins, par semaine au-delà ── */
+    src("auto", { table: "lead", type: "serie", groupe: { champ: "cree_le", par: "auto" }, mesures: { n: { fn: "count" } }, filtres: { cree_le: "periode" } });
+    r = await lire("auto", { du: "2026-09-10", au: "2026-09-14" });
+    assert.strictEqual(r.par, "jour", "un mois ou moins : par jour"); assert.strictEqual(r.lignes.length, 5);
+    r = await lire("auto", { du: "2026-08-01", au: "2026-09-30" });
+    assert.strictEqual(r.par, "semaine", "plus d'un mois : par semaine"); assert.strictEqual(r.lignes.reduce((s, l) => s + l.n, 0), 30);
+    r = await lire("auto", { j: "30" });
+    assert.strictEqual(r.par, "jour"); assert.strictEqual(r.lignes.length, 31, "fenêtre glissante complétée jour par jour (le premier jour est partiel)");
+    r = await lire("auto");
+    assert.strictEqual(r.par, "semaine", "sans période : par semaine");
+
     /* ── regroupement par catégorie ── */
     src("portails", { table: "lead", groupe: "source", mesures: { n: { fn: "count" } } });
     r = await lire("portails");

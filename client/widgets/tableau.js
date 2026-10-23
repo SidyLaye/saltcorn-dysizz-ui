@@ -310,6 +310,9 @@ const vueKpi = (el, d, o) => {
 
 const libelle = (o, cle) => (cle === null || cle === undefined || cle === "" ? "Non renseigné" : (o.libelles && o.libelles[cle]) || String(cle));
 
+/* titre d'une courbe qui suit le groupement choisi par la source (série « auto ») : {par}, {dernier} */
+const MOTS_PAR = { heure: ["heure", "dernière heure"], jour: ["jour", "dernier jour"], semaine: ["semaine", "dernière semaine"], mois: ["mois", "dernier mois"] };
+const titreDe = (t, par) => { const m = MOTS_PAR[par] || MOTS_PAR.semaine; return String(t || "").replace(/\{par\}/g, m[0]).replace(/\{dernier\}/g, m[1]); };
 const vueCourbe = (el, d, o) => {
   const lignes = d.lignes || [];
   if (!lignes.length) return h("div", { class: "dzw-tb-vide" }, "Aucune donnée sur la période.");
@@ -325,7 +328,7 @@ const vueCourbe = (el, d, o) => {
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", `${o.titre || "Courbe"} : ${lignes.length} points, maximum ${formater(max, o.format)}`);
+  svg.setAttribute("aria-label", `${titreDe(o.titre, d.par) || "Courbe"} : ${lignes.length} points, maximum ${formater(max, o.format)}`);
   const add = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); svg.appendChild(e); return e; };
   /* graduations rondes (1, 2, 5 × 10ⁿ) : jamais « 33,3 demandes » */
   const pasAxe = (() => { const brut = max / 3, p = 10 ** Math.floor(Math.log10(brut || 1)); return [1, 2, 5, 10].map((m) => m * p).find((m) => m >= brut) || brut; })();
@@ -758,7 +761,7 @@ register("tableau", (el) => {
   const niveau = conf(el, "niveau", "");
   if (niveau === "admin") el.classList.add("dzw-tb-admin");
   el.innerHTML = "";
-  const titre = o.titre ? h("h3", {}, h("span", {}, o.titre, niveau === "admin" ? h("em", { class: "dzw-tb-niveau" }, "Administrateur") : null), h("small", {})) : null;
+  const titre = o.titre ? h("h3", {}, h("span", {}, titreDe(o.titre, null), niveau === "admin" ? h("em", { class: "dzw-tb-niveau" }, "Administrateur") : null), h("small", {})) : null;
   if (titre) el.appendChild(titre);
   /* onglets : bloc affiché seulement pour certaines valeurs d'un paramètre ({ param: "t", valeurs: ["envois"], defaut: "sante" }) */
   const visible = () => !o.montrer || [].concat(o.montrer.valeurs || []).map(String).includes(String(lireUrl()[o.montrer.param] ?? o.montrer.defaut ?? ""));
@@ -837,6 +840,7 @@ register("tableau", (el) => {
       const vue = { kpi: vueKpi, courbe: vueCourbe, barres: vueBarres, anneau: vueAnneau, liste: vueListe, fiche: vueFiche, grille: vueGrille, document: vueDocument, titre: vueTitre }[v] || vueKpi;
       corps.replaceChildren(vue(el, d, o, etat));
       etat.vu = { v, d, largeur: el.clientWidth };
+      if (titre && /\{(par|dernier)\}/.test(o.titre)) titre.querySelector("span").firstChild.textContent = titreDe(o.titre, d.par);
       if (titre && d.type === "liste" && ["liste", "grille"].includes(v) && (d.total || 0) !== 1) titre.querySelector("small").textContent = `${NF0.format(d.total || 0)}`;
       if (defiler === true) el.scrollIntoView({ block: "start", behavior: "smooth" });
     } catch (e) {

@@ -201,7 +201,7 @@ const valider = (def) => {
     if (type === "serie") {
       const gg = typeof g === "string" ? { champ: g, par: "jour" } : g || {};
       if (!champOk(table, gg.champ) || !estDate(table, gg.champ)) err.push("série : « groupe.champ » doit être un champ date");
-      if (!PAS[gg.par || "jour"]) err.push(`série : « groupe.par » doit être ${Object.keys(PAS).join(", ")}`);
+      if (!PAS[gg.par || "jour"] && gg.par !== "auto") err.push(`série : « groupe.par » doit être ${Object.keys(PAS).join(", ")} ou auto`);
       plan.groupe = { champ: gg.champ, par: gg.par || "jour" };
     } else if (g) {
       const gg = typeof g === "string" ? { champ: g } : g;
@@ -239,6 +239,14 @@ const fuseau = () => {
 const jourIso = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) && !isNaN(Date.parse(s)) ? s : null);
 const plusJours = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const aujourdhui = (tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const jourDe = (iso, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+/* série « auto » : par jour sur un mois ou moins, par semaine au-delà ou sans période */
+const PAR_AUTO_JOURS = 31;
+const parDe = (g, periode) => {
+  if (g.par !== "auto") return g.par;
+  const jours = periode && periode.du && periode.au ? (Date.parse(periode.au) - Date.parse(periode.du)) / 864e5 : Infinity;
+  return jours <= PAR_AUTO_JOURS ? "jour" : "semaine";
+};
 
 /* période demandée → bornes [du, au[ en jours locaux */
 const bornes = (query, tz, f = {}) => {
@@ -262,7 +270,16 @@ const whereDe = (plan, query, tz, decalage) => {
     if (f.mode === "periode") {
       const b = bornes(query, tz, f);
       if (!b) continue;
-      if (b.depuis) { where[f.champ] = { gt: b.depuis, equal: true }; periode = { champ: f.champ }; continue; }
+      if (b.depuis) {
+        /* fenêtre glissante : la période précédente est la même durée juste avant */
+        if (decalage) {
+          const debut = new Date(2 * Date.parse(b.depuis) - Date.now()).toISOString();
+          where[f.champ] = [{ gt: debut, equal: true }, { lt: b.depuis }];
+        } else where[f.champ] = { gt: b.depuis, equal: true };
+        /* en jours locaux, pour comparer et pour compléter une série (le premier jour est partiel) */
+        periode = { champ: f.champ, du: jourDe(b.depuis, tz), au: plusJours(aujourdhui(tz), 1) };
+        continue;
+      }
       periode = { ...b, champ: f.champ };
       let { du, au } = b;
       if (decalage && du && au) { const n = Math.round((Date.parse(au) - Date.parse(du)) / 864e5); au = du; du = plusJours(du, -n); }
@@ -429,14 +446,15 @@ const executer = async (plan, query, user) => {
   }
 
   const g = plan.groupe;
-  const cle = g.par
-    ? `to_char(date_trunc('${PAS[g.par]}', a.${q(g.champ)} at time zone ${ph.push(tz)}), '${g.par === "heure" ? "YYYY-MM-DD\"T\"HH24" : "YYYY-MM-DD"}')`
+  const par = parDe(g, periode);
+  const cle = par
+    ? `to_char(date_trunc('${PAS[par]}', a.${q(g.champ)} at time zone ${ph.push(tz)}), '${par === "heure" ? "YYYY-MM-DD\"T\"HH24" : "YYYY-MM-DD"}')`
     : `a.${q(g.champ)}`;
-  const ordre = g.par ? "1 asc" : `2 desc nulls last`;
+  const ordre = par ? "1 asc" : `2 desc nulls last`;
   const rows = await lire(`select ${cle} as cle, ${mesures.join(", ")} from ${from} group by 1 order by ${ordre} limit ${plan.type === "serie" ? 2000 : plan.limite}`, ph.values);
   let lignes = rows.map((r) => ({ cle: r.cle, ...propre(r) }));
-  if (plan.type === "serie" && (g.par === "jour" || g.par === "semaine" || g.par === "mois")) lignes = remplir(lignes, g.par, periode, noms);
-  return { type: plan.type, par: g.par || null, lignes };
+  if (plan.type === "serie" && (par === "jour" || par === "semaine" || par === "mois")) lignes = remplir(lignes, par, periode, noms);
+  return { type: plan.type, par: par || null, lignes };
 };
 
 /* série continue : les jours sans donnée valent 0 (sinon la courbe ment) */

@@ -2,6 +2,20 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## 3.15.8
+
+### Ajouté
+- Source série : `groupe.par: "auto"` groupe par jour quand la période fait un mois ou moins (31 jours),
+  par semaine au-delà ou sans période ; la réponse dit le pas choisi (`par`).
+- Titre d'une courbe : `{par}` et `{dernier}` suivent le pas choisi par la source (« Demandes par jour
+  (dernier jour en cours) »).
+
+### Corrigé
+- Fenêtre glissante (`j` : 7, 30, 90 jours, 12 mois) : la comparaison avec la période précédente marche aussi
+  (même durée juste avant) ; avant, l'écart ▲▼ des chiffres clés n'apparaissait qu'avec des dates choisies. Une
+  série sur une fenêtre glissante est complétée jour par jour sur toute la fenêtre (le premier jour est partiel).
+  Tests : `tests/donnees.test.cjs`, `tests/widgets.test.mjs`.
+
 ## 3.15.7
 
 ### Corrigé
