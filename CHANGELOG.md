@@ -2,6 +2,16 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## 3.15.7
+
+### Corrigé
+- Courbe d'un bloc « tableau » : chaque valeur est marquée d'un point quand il y en a 60 ou moins. Une période
+  courte groupée par semaine n'a qu'une valeur, et la courbe semblait vide (une ligne d'un seul point ne se voit
+  pas). Test : `tests/widgets.test.mjs` (« un point marqué pour une série d'une seule valeur »).
+- Courbe dessinée dans un onglet caché (largeur nulle) : elle est redessinée à la vraie largeur du bloc quand
+  l'onglet s'ouvre ou que le bloc change de taille, sans relire la source. Avant, elle restait déformée. Test :
+  `tests/widgets.test.mjs` (« courbe redessinée à la largeur du bloc »).
+
 ## 3.15.6
 
 ### Ajouté

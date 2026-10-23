@@ -212,6 +212,7 @@ try {
     const donnees = (nom, q) => {
       if (nom === "resume") return { type: "agregat", valeurs: { total: q.source === "b" ? 5 : 120, rejets: 12 }, precedent: { total: 100, rejets: 15 } };
       if (nom === "jours") return { type: "serie", par: "jour", lignes: Array.from({ length: 14 }, (_, i) => ({ cle: `2026-09-${String(i + 1).padStart(2, "0")}`, total: (i * 7) % 11 })) };
+      if (nom === "un-point") return { type: "serie", par: "semaine", lignes: [{ cle: "2026-10-19", total: 37 }] };
       if (nom === "portails") return { type: "agregat", lignes: [{ cle: "a", total: 80 }, { cle: "b", total: 40 }] };
       if (nom === "liste") { const page = +q.page || 1; return { type: "liste", total: 120, page, par_page: 50, tri: q.tri || "cree_le", sens: q.sens || "desc", lignes: Array.from({ length: 3 }, (_, i) => ({ id: page * 10 + i, cree_le: "2026-09-20T10:00:00Z", nom: "Nom" + i, source: "a", statut: i ? "ok" : "ko", actif: i ? 1 : false })) }; }
       return null;
@@ -229,6 +230,8 @@ try {
 <div data-dz-widget="tableau" data-source="resume" data-vue="kpi" data-titre="Demandes" data-mesure="total"></div>
 <div data-dz-widget="tableau" data-source="resume" data-vue="kpi" data-titre="Rejets" data-mesure="rejets" data-inverse="true"></div>
 <div data-dz-widget="tableau" data-source="jours" data-vue="courbe" data-titre="Par jour"></div>
+<div data-dz-widget="tableau" data-source="un-point" data-vue="courbe" data-titre="Une seule semaine" id="un-point"></div>
+<div id="onglet-cache" hidden><div data-dz-widget="tableau" data-source="jours" data-vue="courbe" data-titre="Dans un onglet caché" id="courbe-cachee"></div></div>
 <div data-dz-widget="tableau" data-source="portails" data-vue="barres" data-filtre="source" data-libelles='{"a":"Portail A","b":"Portail B"}'></div>
 <div data-dz-widget="tableau" data-source="portails" data-vue="anneau"></div>
 <div data-dz-widget="tableau" data-source="absente" data-vue="kpi"></div>
@@ -261,6 +264,15 @@ try {
     assert.deepStrictEqual(await p.locator(".dzw-tb-table tbody tr td:last-child").allTextContents().then((t) => t.map((x) => x.trim())), ["non", "oui", "oui"], "format oui_non (booléen, 1)");
     assert.ok(await p.isVisible("text=Bon"), "pastille de statut");
     assert.ok((await p.locator(".dzw-tb svg polyline").count()) >= 1, "courbe dessinée");
+    /* une période courte groupée par semaine n'a qu'un point : il doit se voir (une ligne d'un seul point est invisible) */
+    const point = p.locator("#un-point svg circle");
+    assert.strictEqual(await point.count(), 1, "un point marqué pour une série d'une seule valeur");
+    assert.ok(await point.isVisible(), "le point unique est visible");
+    /* une courbe dessinée dans un onglet caché (largeur 0) prend sa vraie largeur quand l'onglet s'ouvre (conseil, 23/10) */
+    await p.evaluate(() => { document.getElementById("onglet-cache").hidden = false; });
+    await p.waitForTimeout(300);
+    const cadre = await p.evaluate(() => { const el = document.getElementById("courbe-cachee"); return { vb: +el.querySelector("svg").getAttribute("viewBox").split(" ")[2], largeur: el.clientWidth - 36 }; });
+    assert.ok(Math.abs(cadre.vb - cadre.largeur) <= 10, `courbe redessinée à la largeur du bloc (${cadre.vb} pour ${cadre.largeur})`);
     /* une barre cliquable s'utilise aussi au clavier */
     assert.strictEqual(await p.getAttribute('.dzw-tb-barre[data-cle="a"]', "tabindex"), "0", "barre atteignable avec Tab");
     await p.focus('.dzw-tb-barre[data-cle="a"]'); await p.keyboard.press("Enter"); await p.waitForTimeout(300);

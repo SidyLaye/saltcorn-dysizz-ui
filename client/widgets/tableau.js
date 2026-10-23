@@ -345,6 +345,9 @@ const vueCourbe = (el, d, o) => {
     const pts = lignes.map((l, i) => `${x(i)},${y(l[m])}`).join(" ");
     if (k === 0) add("polygon", { points: `${x(0)},${H - P.b} ${pts} ${x(lignes.length - 1)},${H - P.b}`, fill: c, "fill-opacity": 0.1 });
     add("polyline", { points: pts, fill: "none", stroke: c, "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+    /* chaque valeur marquée d'un point quand il y en a peu : une période courte groupée par semaine
+       n'a qu'une valeur, et une ligne d'un seul point ne se voit pas */
+    if (lignes.length <= 60) lignes.forEach((l, i) => add("circle", { cx: x(i), cy: y(l[m]), r: lignes.length === 1 ? 4 : 3, fill: c }));
   });
   const curseur = add("line", { y1: P.h, y2: H - P.b, stroke: "currentColor", "stroke-opacity": 0, "stroke-dasharray": "3 3" });
   const wrap = h("div", { style: { position: "relative" } }, svg);
@@ -833,6 +836,7 @@ register("tableau", (el) => {
       }
       const vue = { kpi: vueKpi, courbe: vueCourbe, barres: vueBarres, anneau: vueAnneau, liste: vueListe, fiche: vueFiche, grille: vueGrille, document: vueDocument, titre: vueTitre }[v] || vueKpi;
       corps.replaceChildren(vue(el, d, o, etat));
+      etat.vu = { v, d, largeur: el.clientWidth };
       if (titre && d.type === "liste" && ["liste", "grille"].includes(v) && (d.total || 0) !== 1) titre.querySelector("small").textContent = `${NF0.format(d.total || 0)}`;
       if (defiler === true) el.scrollIntoView({ block: "start", behavior: "smooth" });
     } catch (e) {
@@ -857,6 +861,14 @@ register("tableau", (el) => {
   if (o.rafraichir >= 10) setInterval(automatique, o.rafraichir * 1000);
   document.addEventListener("visibilitychange", () => { if (o.rafraichir >= 10) automatique(); });
   el.addEventListener("focusout",()=>setTimeout(automatique,0));
+  /* une courbe dessinée dans un onglet caché (largeur 0) est redessinée à sa vraie largeur quand elle
+     apparaît ou que le bloc change de taille, sans relire la source */
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => {
+    const vu = etat.vu;
+    if (!vu || vu.v !== "courbe" || !el.clientWidth || Math.abs(el.clientWidth - vu.largeur) <= 8) return;
+    vu.largeur = el.clientWidth;
+    corps.replaceChildren(vueCourbe(el, vu.d, o, etat));
+  }).observe(el);
   brancherLecture();
   etat.relire();
 });
