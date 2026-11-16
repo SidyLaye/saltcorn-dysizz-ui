@@ -5,7 +5,11 @@
    Vues (data-vue) :
      kpi      chiffre clé + écart avec la période précédente (source « comparer »)
      courbe   série dans le temps (source de type serie)
-     barres   classement par catégorie (source agregat avec groupe)
+     barres   classement par catégorie (source agregat avec groupe) ; max (12) lignes, puis
+              tout = "origines" (ou "canal/canaux") : ligne « + n autres origines » qui ouvre toutes les lignes
+              dans une fenêtre en tableau (recherche, tri par en-tête, pages de 20, total et part de chacune) ;
+              tout-colonnes (JSON [{champ,titre,format,aide}]) y ajoute des colonnes ; sans « tout », coupé à max
+     filtres  … ; recherche: true sur une liste de choix longue : panneau avec recherche, 10 choix au plus
      anneau   répartition par catégorie
      liste    lignes paginées, triables, cliquables (source de type liste)
      filtres  barre de filtres partagée par tous les blocs de la page
@@ -107,6 +111,37 @@ css("tableau", `.dzw-tb-case{width:34px;text-align:center}.dzw-tb-case input{wid
 .dzw-tb-table tr.att td:first-child{box-shadow:inset 3px 0 0 #f59e0b}
 .dzw-tb-barres.pc .dzw-tb-barre{grid-template-columns:minmax(90px,38%) 1fr auto 44px}
 .dzw-tb-barre small{opacity:.6;text-align:right;font-variant-numeric:tabular-nums}
+.dzw-tb-reste{width:100%;margin:0;padding:7px 0 0;border:0;border-top:1px dashed var(--dz-border,#e5e7eb);border-radius:0;background:none;color:inherit;font:inherit;font-size:.85rem;text-align:left;cursor:pointer}
+.dzw-tb-reste span:first-child{opacity:.7}
+.dzw-tb-reste .voir{justify-self:start;display:inline-flex;align-items:center;box-sizing:border-box;min-height:30px;padding:4px 11px;font-size:.8rem;border:1px solid var(--dz-border,#e5e7eb);border-radius:8px;background:var(--dz-surface,#fff);font-weight:500;white-space:nowrap;transition:border-color .15s,color .15s}
+.dzw-tb-reste:hover .voir{border-color:var(--dz-primary,#2563eb);color:var(--dz-primary,#2563eb)}
+.dzw-tb-reste:focus-visible{outline:2px solid var(--dz-primary,#2563eb);outline-offset:3px;border-radius:8px}
+html.dzw-tb-fige{overflow:hidden}
+.dzw-tb-modale.dzw-tb-fen .boite{width:min(780px,100%)}
+.dzw-tb-fen .tete h2{margin:0;font-size:1rem;font-weight:700;line-height:1.3;min-width:0;overflow-wrap:anywhere}
+.dzw-tb-fen-outils{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--dz-border,#e5e7eb)}
+.dzw-tb-fen-outils input{flex:1 1 220px;min-width:0;font:inherit;font-size:.88rem;padding:7px 10px;border:1px solid var(--dz-border,#d1d5db);border-radius:10px;background:var(--dz-surface,#fff);color:inherit;min-height:38px}
+.dzw-tb-fen .dzw-tb-pied{margin:0;padding:10px 16px;border-top:1px solid var(--dz-border,#e5e7eb);font-variant-numeric:tabular-nums}
+.dzw-tb-modale.dzw-tb-fen.large .boite{width:min(1120px,100%)}
+.dzw-tb-fen-liste{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 16px 8px}
+.dzw-tb-fen .dzw-tb-table th{position:sticky;top:0;z-index:1;background:var(--dz-surface,#fff)}
+.dzw-tb-fen .dzw-tb-table th.num{text-align:right}
+.dzw-tb-fen .dzw-tb-table td{padding:6px 10px;vertical-align:middle}
+.dzw-tb-fen .dzw-tb-table td:first-child{min-width:170px;max-width:340px}
+.dzw-tb-fen .dzw-tb-table td .nom{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;line-height:1.25}
+.dzw-tb-fen .dzw-tb-table tr[data-cle]{cursor:pointer}
+.dzw-tb-fen .dzw-tb-table tr[data-cle]:hover td{background:color-mix(in srgb,var(--dz-primary,#2563eb) 5%,transparent)}
+.dzw-tb-fen .dzw-tb-table tr[data-cle]:focus-visible{outline:2px solid var(--dz-primary,#2563eb);outline-offset:-2px}
+.dzw-tb-fen-tri{font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;white-space:nowrap}
+.dzw-tb-fen-tri:focus-visible{outline:2px solid var(--dz-primary,#2563eb);outline-offset:2px;border-radius:4px}
+.dzw-tb-fen-n{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end}
+.dzw-tb-fen-n .piste{display:block;width:110px;flex:none}.dzw-tb-fen-n i{display:block;height:8px;border-radius:99px;background:var(--dz-primary,#2563eb);min-width:2px}
+.dzw-tb-fen-n b{font-weight:600;min-width:3.5em;text-align:right}
+.dzw-tb-fen .boite{animation:dzwtbfen .18s cubic-bezier(.23,1,.32,1)}
+@keyframes dzwtbfen{from{opacity:0;transform:scale(.98)}}
+@media (prefers-reduced-motion:reduce){.dzw-tb-fen .boite{animation:dzwtbfenop .12s ease-out}@keyframes dzwtbfenop{from{opacity:0}}}
+html[data-dz-motion=off] .dzw-tb-fen .boite{animation:none}
+@media (max-width:640px){.dzw-tb-fen .dzw-tb-table thead{display:table-header-group}.dzw-tb-fen .dzw-tb-table tr{display:table-row;padding:0;border:0}.dzw-tb-fen .dzw-tb-table td{display:table-cell;padding:6px 8px;border-bottom:1px solid color-mix(in srgb,var(--dz-border,#e5e7eb) 70%,transparent)}.dzw-tb-fen .dzw-tb-table td:first-child{font-weight:inherit;min-width:130px}.dzw-tb-fen-n .piste{width:56px}.dzw-tb-modale.dzw-tb-fen{padding:8px}.dzw-tb-modale.dzw-tb-fen .boite{max-height:calc(100dvh - 16px)}}
 .dzw-tb-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
 .dzw-tb-tuile{display:flex;flex-direction:column;border:1px solid var(--dz-border,#e5e7eb);border-radius:12px;overflow:hidden;text-decoration:none;color:inherit;background:var(--dz-surface,#fff);transition:transform .15s,box-shadow .15s}
 .dzw-tb-tuile:hover{transform:translateY(-2px);box-shadow:0 12px 28px -18px rgba(15,23,42,.45)}
@@ -134,8 +169,21 @@ css("tableau", `.dzw-tb-case{width:34px;text-align:center}.dzw-tb-case input{wid
 .dzw-tb.charge>*:not(h3):not(.dzw-tb-sq){opacity:.55;transition:opacity .2s}
 .dzw-tb-filtres{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .dzw-tb-filtres label{display:grid;gap:4px;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;opacity:.85}
-.dzw-tb-filtres select,.dzw-tb-filtres input{font:inherit;font-size:.88rem;text-transform:none;letter-spacing:0;font-weight:400;padding:7px 10px;border:1px solid var(--dz-border,#d1d5db);border-radius:10px;background:var(--dz-surface,#fff);color:inherit;min-height:38px;min-width:130px}
+.dzw-tb-filtres select,.dzw-tb-filtres input,.dzw-tb-filtres .dzw-tb-choix{font:inherit;font-size:.88rem;text-transform:none;letter-spacing:0;font-weight:400;padding:7px 10px;border:1px solid var(--dz-border,#d1d5db);border-radius:10px;background:var(--dz-surface,#fff);color:inherit;min-height:38px;min-width:130px}
 .dzw-tb-filtres input[type=search]{min-width:220px}
+.dzw-tb-choix-boite{position:relative;display:block}
+.dzw-tb-filtres .dzw-tb-choix{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:190px;max-width:300px;cursor:pointer;text-align:left}
+.dzw-tb-choix .val{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dzw-tb-choix .fl{display:inline-flex;flex:none;opacity:.85}
+.dzw-tb-filtres .dzw-tb-choix:focus-visible{outline:2px solid var(--dz-primary,#2563eb);outline-offset:2px}
+.dzw-tb-choix-pan{position:absolute;z-index:900;max-width:min(440px,calc(100vw - 32px));box-sizing:border-box;padding:8px;border:1px solid var(--dz-border,#e5e7eb);border-radius:12px;background:var(--dz-surface,#fff);color:inherit;box-shadow:0 18px 40px -18px rgba(15,23,42,.35);text-transform:none;letter-spacing:0;font-weight:400;font-size:.88rem}
+.dzw-tb-choix-pan input{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:.88rem;padding:7px 10px;border:1px solid var(--dz-border,#d1d5db);border-radius:10px;background:var(--dz-surface,#fff);color:inherit;min-height:38px}
+.dzw-tb-choix-liste{list-style:none;margin:6px 0 0;padding:0}
+.dzw-tb-choix-liste li{padding:7px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dzw-tb-choix-liste li.actif{background:color-mix(in srgb,var(--dz-primary,#2563eb) 10%,transparent)}
+.dzw-tb-choix-liste li[aria-selected=true]{font-weight:600}
+.dzw-tb-choix-liste li.rien{cursor:default;opacity:.7;white-space:normal}
+.dzw-tb-choix-reste{padding:6px 10px 2px;font-size:.8rem;opacity:.65}
 .dzw-tb .raz{border:0;background:none;color:var(--dz-primary,#2563eb);cursor:pointer;font-size:.85rem;padding:8px 4px;min-height:38px}
 .dzw-tb-periodes{display:inline-flex;border:1px solid var(--dz-border,#d1d5db);border-radius:10px;overflow:hidden}
 .dzw-tb-periodes button{border:0;background:var(--dz-surface,#fff);color:inherit;padding:8px 11px;font-size:.84rem;cursor:pointer;min-height:38px}
@@ -148,7 +196,7 @@ css("tableau", `.dzw-tb-case{width:34px;text-align:center}.dzw-tb-case input{wid
   .dzw-tb-table td{border:0;padding:0}
   .dzw-tb-table td:first-child{font-weight:600}
   .dzw-tb-table td.num{text-align:right}
-  .dzw-tb-filtres label,.dzw-tb-filtres select,.dzw-tb-filtres input,.dzw-tb-filtres input[type=search]{min-width:0;width:100%}
+  .dzw-tb-filtres label,.dzw-tb-filtres select,.dzw-tb-filtres input,.dzw-tb-filtres input[type=search],.dzw-tb-filtres .dzw-tb-choix{min-width:0;width:100%;max-width:none}
   .dzw-tb-filtres>*{flex:1 1 100%}
   .dzw-tb-periodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr))}
   .dzw-tb-periodes button{padding:8px 2px;font-size:.72rem;white-space:nowrap}
@@ -378,23 +426,173 @@ const vueCourbe = (el, d, o) => {
   return wrap;
 };
 
+/* réglage « tout » : le mot des lignes, au singulier et au pluriel (« origines », « canal/canaux ») ;
+   « true » = « ligne/lignes » ; vide ou « false » = réglage absent */
+const motsTout = (v) => {
+  const s = String(v ?? "").trim();
+  if (!s || /^(false|0|non)$/i.test(s)) return null;
+  if (/^(true|1|oui)$/i.test(s)) return ["ligne", "lignes"];
+  const [un, plusieurs] = s.includes("/") ? s.split("/").map((x) => x.trim()) : [s.replace(/s$/, ""), s];
+  return [un || plusieurs, plusieurs || un];
+};
+/* recherche sans tenir compte des majuscules ni des accents (« reseau » trouve « Réseau ») */
+const sansAccent = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const partDe = (v, tot) => Math.round(((+v || 0) / (tot || 1)) * 100);
+/* part écrite : « < 1 % » pour une valeur non nulle qui s'arrondirait à 0 (longue traîne) */
+const partFine = (v, tot) => (+v > 0 && partDe(v, tot) === 0 ? "< 1 %" : `${partDe(v, tot)} %`);
+
+/* Toutes les lignes dans une fenêtre, en tableau comme les listes de l'application : recherche, tri en cliquant
+   un en-tête (▲▼), pages de 20 avec le même pied (« ‹ Précédent 1 / 5 Suivant › »). Colonnes : le nom, la mesure
+   (avec sa barre), la part, puis les colonnes de « tout-colonnes » (ex. la qualité par origine). Jamais de long
+   défilement, et la page derrière garde sa hauteur. Un clic sur une ligne fait ce que fait la barre (filtre la
+   page ou ouvre son lien) et ferme la fenêtre. Échap, « Fermer » ou un clic à côté la ferment. */
+const PAR_PAGE_FENETRE = 20;
+const majuscule = (s) => String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1);
+const fenetreBarres = ({ toutes, o, m, tot, mots, allerDe, declencheur }) => {
+  const max = Math.max(1, ...toutes.map((l) => +l[m] || 0));
+  const unite = (o.libelles && o.libelles[m]) || m;
+  const id = "dzw-tb-fen-" + Math.random().toString(36).slice(2, 9);
+  const titre = titreDe(o.titre, null).replace(/\s*\([^)]*\)\s*$/, "") || majuscule(mots[1]);
+  const extra = (Array.isArray(o.toutColonnes) ? o.toutColonnes : []).filter((c) => c && c.champ && c.champ !== m && c.champ !== "cle");
+  const cols = [
+    { cle: "cle", titre: majuscule(mots[0]), texte: true, val: (l) => libelle(o, l.cle) },
+    { cle: m, titre: majuscule(unite), val: (l) => +l[m] || 0, barre: true },
+    ...(o.pourcent ? [{ cle: m, part: true, titre: "Part", val: (l) => +l[m] || 0 }] : []),
+    ...extra.map((c) => ({ cle: c.champ, titre: c.titre || c.champ, aide: c.aide || null, format: c.format || null, val: (l) => l[c.champ] })),
+  ];
+  let tri = cols[1], sens = "desc", q = "", page = 1;
+  const champ = h("input", { type: "search", placeholder: "Rechercher…", "aria-label": `Rechercher parmi les ${mots[1]}`, autocomplete: "off", spellcheck: "false" });
+  const resume = h("span", { "aria-live": "polite" });
+  const precedent = h("button", { type: "button", onclick: () => { page--; dessiner(); } }, "‹ Précédent");
+  const suivant = h("button", { type: "button", onclick: () => { page++; dessiner(); } }, "Suivant ›");
+  const numero = h("span", {});
+  const pages = h("span", { style: { display: "flex", gap: "6px", alignItems: "center" } }, precedent, numero, suivant);
+  const liste = h("div", { class: "dzw-tb-fen-liste" });
+  /* comparaison : texte selon le français, nombres ; une valeur vide va toujours à la fin */
+  const comparer = (a, b) => {
+    const x = tri.val(a), y = tri.val(b);
+    const vx = x === null || x === undefined || x === "", vy = y === null || y === undefined || y === "";
+    if (vx || vy) return vx === vy ? 0 : vx ? 1 : -1;
+    const r = tri.texte ? String(x).localeCompare(String(y), "fr", { sensitivity: "base", numeric: true }) : +x - +y;
+    return sens === "asc" ? r : -r;
+  };
+  const trier = (c) => { if (tri === c) sens = sens === "asc" ? "desc" : "asc"; else { tri = c; sens = c.texte ? "asc" : "desc"; } page = 1; dessiner(); };
+  const cel = (c, l) => {
+    if (c.texte) return h("td", { title: libelle(o, l.cle) }, h("span", { class: "nom" }, libelle(o, l.cle)));
+    if (c.barre) return h("td", { class: "num" }, h("span", { class: "dzw-tb-fen-n" }, h("span", { class: "piste" }, h("i", { style: { width: `${Math.min(100, ((+l[m] || 0) / max) * 100)}%` } })), h("b", {}, formater(l[m], o.format))));
+    if (c.part) return h("td", { class: "num" }, partFine(l[m], tot));
+    return h("td", { class: "num" }, formater(l[c.cle], c.format));
+  };
+  const dessiner = () => {
+    const cle = sansAccent(q.trim());
+    const ls = (cle ? toutes.filter((l) => sansAccent(libelle(o, l.cle)).includes(cle)) : toutes.slice()).sort(comparer);
+    const somme = ls.reduce((x, l) => x + (+l[m] || 0), 0);
+    resume.textContent = cle
+      ? `${NF0.format(ls.length)} sur ${NF0.format(toutes.length)} ${mots[1]} · ${formater(somme, o.format)} ${unite} (${partFine(somme, tot)})`
+      : `${NF0.format(toutes.length)} ${mots[1]} · ${formater(tot, o.format)} ${unite}`;
+    const n = Math.max(1, Math.ceil(ls.length / PAR_PAGE_FENETRE));
+    page = Math.min(Math.max(1, page), n);
+    const vue = ls.slice((page - 1) * PAR_PAGE_FENETRE, page * PAR_PAGE_FENETRE);
+    const tete = h("thead", {}, h("tr", {}, cols.map((c) => {
+      const on = c === tri;
+      return h("th", { scope: "col", class: `${on ? "on" : ""}${c.texte ? "" : " num"}`, "aria-sort": on ? (sens === "asc" ? "ascending" : "descending") : "none", title: c.aide },
+        h("button", { type: "button", class: "dzw-tb-fen-tri", onclick: () => trier(c) }, c.titre, on ? (sens === "asc" ? " ▲" : " ▼") : ""));
+    })));
+    const corps = h("tbody", {}, vue.length ? vue.map((l) => {
+      const aller = allerDe(l, fermer);
+      return h("tr", { "data-cle": aller ? String(l.cle ?? "") : null, tabindex: aller ? "0" : null, onclick: aller,
+        onkeydown: aller ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aller(); } } : null }, cols.map((c) => cel(c, l)));
+    }) : h("tr", {}, h("td", { colspan: cols.length, class: "dzw-tb-vide" }, `Aucun résultat pour « ${q.trim()} ».`)));
+    /* au clavier, le bouton de tri ou de page qui vient d'être pressé garde le focus après le nouveau dessin */
+    const avait = document.activeElement, triFocus = avait && avait.classList && avait.classList.contains("dzw-tb-fen-tri") ? [...liste.querySelectorAll(".dzw-tb-fen-tri")].indexOf(avait) : -1;
+    liste.replaceChildren(h("table", { class: "dzw-tb-table" }, tete, corps));
+    if (triFocus >= 0) liste.querySelectorAll(".dzw-tb-fen-tri")[triFocus].focus();
+    liste.scrollTop = 0;
+    pages.style.display = n <= 1 ? "none" : "flex";
+    numero.textContent = `${page} / ${n}`;
+    precedent.disabled = page <= 1;
+    suivant.disabled = page >= n;
+    if (avait === suivant && suivant.disabled && !precedent.disabled) precedent.focus();
+    if (avait === precedent && precedent.disabled && !suivant.disabled) suivant.focus();
+  };
+  let t;
+  champ.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { q = champ.value; page = 1; dessiner(); }, 120); });
+  const boite = h("div", { class: "boite", role: "dialog", "aria-modal": "true", "aria-labelledby": id, tabindex: "-1" },
+    h("div", { class: "tete" }, h("h2", { id }, titre), h("button", { type: "button", onclick: () => fermer() }, "Fermer")),
+    h("div", { class: "dzw-tb-fen-outils" }, champ),
+    liste, h("div", { class: "dzw-tb-pied" }, resume, pages));
+  const fond = h("div", { class: `dzw-tb-modale dzw-tb-fen${extra.length ? " large" : ""}`, onclick: (e) => { if (e.target === fond) fermer(); } }, boite);
+  /* Échap ferme ; Tab reste dans la fenêtre */
+  const touche = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(); return; }
+    if (e.key !== "Tab") return;
+    const f = [...boite.querySelectorAll('button,input,[tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    const premier = f[0], dernier = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === premier || !boite.contains(document.activeElement))) { e.preventDefault(); dernier.focus(); }
+    else if (!e.shiftKey && document.activeElement === dernier) { e.preventDefault(); premier.focus(); }
+  };
+  let ouverte = true;
+  const fermer = () => {
+    if (!ouverte) return;
+    ouverte = false;
+    fond.remove();
+    document.removeEventListener("keydown", touche, true);
+    document.documentElement.classList.remove("dzw-tb-fige");
+    if (declencheur && declencheur.isConnected) declencheur.focus();
+  };
+  dessiner();
+  document.body.appendChild(fond);
+  document.documentElement.classList.add("dzw-tb-fige");
+  document.addEventListener("keydown", touche, true);
+  /* hauteur gardée pendant la recherche et d'une page à l'autre : la fenêtre ne saute pas */
+  boite.style.height = `${boite.offsetHeight}px`;
+  /* curseur dans la recherche avec une souris ; sur téléphone, pas de clavier qui surgit */
+  if (window.matchMedia && matchMedia("(pointer: fine)").matches) champ.focus(); else boite.focus();
+  return fermer;
+};
+
 const vueBarres = (el, d, o) => {
-  const lignes = (d.lignes || []).slice(0, o.max || 12);
+  const toutes = d.lignes || [];
+  const n = o.max || 12;
+  const lignes = toutes.slice(0, n);
   if (!lignes.length) return h("div", { class: "dzw-tb-vide" }, "Aucune donnée sur la période.");
   const m = o.mesure || Object.keys(lignes[0]).find((k) => k !== "cle");
   const max = Math.max(1, ...lignes.map((l) => +l[m] || 0));
   const filtre = el.getAttribute("data-filtre");
-  const tot = (d.lignes || []).reduce((x, l) => x + (+l[m] || 0), 0) || 1;
-  return h("div", { class: `dzw-tb-barres${o.pourcent ? " pc" : ""}` }, lignes.map((l) => {
-    const aller = o.lienBarre ? () => (location.href = lienDe(o.lienBarre, l)) : filtre ? () => ecrireUrl({ ...lireUrl(), [filtre]: String(l.cle ?? "") }) : null;
+  const tot = toutes.reduce((x, l) => x + (+l[m] || 0), 0) || 1;
+  /* ce que fait un clic sur une ligne : filtrer la page ou ouvrir son lien ; « avant » : ce qu'il faut faire juste
+     avant (fermer la fenêtre « tout voir ») */
+  const allerDe = (l, avant) => {
+    const go = o.lienBarre ? () => (location.href = lienDe(o.lienBarre, l)) : filtre ? () => ecrireUrl({ ...lireUrl(), [filtre]: String(l.cle ?? "") }) : null;
+    return go ? () => { if (avant) avant(); go(); } : null;
+  };
+  const barre = (l, echelle, fin) => {
+    const aller = allerDe(l);
     /* barre cliquable : atteignable au clavier (Tab, puis Entrée ou Espace) */
     return h("div", {
     class: "dzw-tb-barre", title: `${libelle(o, l.cle)} : ${formater(l[m], o.format)}`, "data-cle": aller ? String(l.cle ?? "") : null,
     onclick: aller, tabindex: aller ? "0" : null, role: aller ? "link" : null,
     onkeydown: aller ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aller(); } } : null,
-  }, h("span", {}, libelle(o, l.cle)), h("span", {}, h("i", { style: { width: `${((+l[m] || 0) / max) * 100}%` } })), h("b", {}, formater(l[m], o.format)),
-    o.pourcent ? h("small", {}, `${Math.round(((+l[m] || 0) / tot) * 100)} %`) : null);
-  }));
+  }, h("span", {}, libelle(o, l.cle)), h("span", {}, h("i", { style: { width: `${Math.min(100, ((+l[m] || 0) / echelle) * 100)}%` } })), h("b", {}, formater(l[m], o.format)),
+    o.pourcent ? h("small", {}, fin ? partFine(l[m], tot) : `${partDe(l[m], tot)} %`) : null);
+  };
+  /* « tout » : les lignes au-delà de « max » ne sont plus perdues. Une dernière ligne dit combien il en reste et
+     ce qu'elles pèsent ensemble, et ouvre la fenêtre avec toutes les lignes. Sans « tout », coupe comme avant.
+     Avec « tout », la carte écrit aussi « < 1 % » comme la fenêtre (sans, l'affichage d'avant reste). */
+  const mots = motsTout(o.tout);
+  const enfants = lignes.map((l) => barre(l, max, !!mots));
+  const reste = toutes.slice(n);
+  if (mots && reste.length) {
+    const somme = reste.reduce((x, l) => x + (+l[m] || 0), 0);
+    const nom = reste.length > 1 ? `+ ${NF0.format(reste.length)} autres ${mots[1]}` : `+ 1 autre ${mots[0]}`;
+    enfants.push(h("button", {
+      type: "button", class: "dzw-tb-barre dzw-tb-reste", "aria-haspopup": "dialog", title: `Voir les ${NF0.format(toutes.length)} ${mots[1]}`,
+      onclick: (e) => fenetreBarres({ toutes, o, m, tot, mots, allerDe, declencheur: e.currentTarget }),
+    }, h("span", {}, nom), h("span", { class: "voir" }, "Tout voir ›"), h("b", {}, formater(somme, o.format)),
+      o.pourcent ? h("small", {}, partFine(somme, tot)) : null));
+  }
+  return h("div", { class: `dzw-tb-barres${o.pourcent ? " pc" : ""}` }, enfants);
 };
 
 const vueAnneau = (el, d, o) => {
@@ -680,6 +878,114 @@ const vueFiche = (el, d, o) => {
   return h("dl", { class: "dzw-tb-fiche" }, cols.flatMap((c) => (c.titre === "" ? [h("dd", { class: "plein" }, cellule(l[c.champ], c, o, l))] : [h("dt", {}, c.titre ?? c.champ), h("dd", {}, cellule(l[c.champ], c, o, l))])));
 };
 
+/* Liste de choix avec recherche (réglage « recherche » d'un champ de filtre, ex. l'origine : 88 choix aujourd'hui,
+   500 demain). Même allure qu'une liste déroulante ; au clic, un petit panneau : un champ de recherche et les 10
+   premiers choix qui correspondent, puis « + n autres : précisez la recherche » (jamais de longue liste à faire
+   défiler). Clavier : ↓ ↑ pour se déplacer, Entrée pour poser le filtre, Échap pour fermer ; une lettre tapée sur
+   le bouton ouvre le panneau et commence la recherche. Un clic à côté ferme. Le choix s'applique tout de suite. */
+const MAX_CHOIX = 10;
+const choixCherchable = (c, o, url, libre, bar) => {
+  const vide = libre && c.libre ? c.libre : c.tous || "Tous";
+  let items = (c.options || []).map((x) => (Array.isArray(x) ? x : [x, (o.libelles && o.libelles[x]) || x]));
+  const actuel = libre ? "" : String(url[c.param] ?? "");
+  const nomDe = (v) => { const x = items.find(([k]) => String(k) === v); return x ? String(x[1]) : v; };
+  const texte = h("span", { class: "val" }, actuel && actuel !== "tout" ? nomDe(actuel) : vide);
+  const id = "dzw-tb-ch-" + Math.random().toString(36).slice(2, 9);
+  const bouton = h("button", { type: "button", class: "dzw-tb-choix", "data-param": c.param, "aria-haspopup": "listbox", "aria-expanded": "false" },
+    texte, h("span", { class: "fl", "aria-hidden": "true", html: '<svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' }));
+  const boite = h("span", { class: "dzw-tb-choix-boite" }, bouton);
+  let pan = null, redessiner = null;
+  const dehors = (e) => { if (pan && !pan.contains(e.target) && !bouton.contains(e.target)) fermer(false); };
+  const fermer = (rendre) => {
+    if (!pan) return;
+    pan.remove(); pan = null; redessiner = null;
+    bouton.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", dehors, true);
+    window.removeEventListener("dz:filtres", horsService);
+    window.removeEventListener("resize", horsService);
+    if (rendre && bouton.isConnected) bouton.focus();
+  };
+  /* la barre redessinée ou la fenêtre redimensionnée : le panneau n'a plus de bouton sous lequel s'accrocher */
+  const horsService = () => fermer(false);
+  const choisir = (v) => {
+    fermer(false);
+    bouton.focus(); /* la barre est redessinée : le focus revient sur ce bouton */
+    ecrireUrl({ ...lireUrl(), [c.param]: v === "" && c.defaut !== undefined ? "tout" : v, ...Object.fromEntries((c.exclut || []).map((k) => [k, ""])), page: "" });
+  };
+  const ouvrir = (debut) => {
+    if (pan) return;
+    const champ = h("input", { type: "search", placeholder: "Rechercher…", role: "combobox", "aria-expanded": "true", "aria-controls": id, "aria-autocomplete": "list",
+      "aria-label": `Rechercher : ${c.titre || c.param}`, autocomplete: "off", spellcheck: "false" });
+    champ.value = debut || "";
+    const liste = h("ul", { role: "listbox", id, class: "dzw-tb-choix-liste", "aria-label": c.titre || c.param });
+    const reste = h("div", { class: "dzw-tb-choix-reste" });
+    let actif = 0, vus = [];
+    const marquer = () => {
+      [...liste.children].forEach((li, i) => li.classList.toggle("actif", i === actif));
+      const li = liste.children[actif];
+      if (li && li.id) champ.setAttribute("aria-activedescendant", li.id); else champ.removeAttribute("aria-activedescendant");
+    };
+    const dessiner = () => {
+      const q = sansAccent(champ.value.trim());
+      const tous = [["", vide], ...items];
+      const trouves = q ? tous.filter(([v, t]) => v !== "" && sansAccent(t).includes(q)) : tous;
+      vus = trouves.slice(0, MAX_CHOIX);
+      actif = Math.min(actif, Math.max(0, vus.length - 1));
+      liste.replaceChildren(...(vus.length ? vus.map(([v, t], i) => h("li", {
+        role: "option", id: `${id}-${i}`, "aria-selected": String(v) === actuel ? "true" : "false", title: String(t),
+        onpointerdown: (e) => e.preventDefault(), onclick: () => choisir(String(v)), onpointermove: () => { if (actif !== i) { actif = i; marquer(); } },
+      }, String(t))) : [h("li", { class: "rien", role: "presentation" }, `Aucun résultat pour « ${champ.value.trim()} ».`)]));
+      const plus = trouves.length - vus.length;
+      reste.textContent = plus > 0 ? `+ ${NF0.format(plus)} autres : précisez la recherche` : "";
+      reste.hidden = plus <= 0;
+      marquer();
+    };
+    champ.addEventListener("input", () => { actif = 0; dessiner(); });
+    champ.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); actif = Math.min(vus.length - 1, actif + 1); marquer(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); actif = Math.max(0, actif - 1); marquer(); }
+      else if (e.key === "Enter") { e.preventDefault(); if (vus[actif]) choisir(String(vus[actif][0])); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(true); }
+      else if (e.key === "Tab") fermer(false);
+    });
+    /* le panneau est posé sur la page, sous le bouton : dans l'étiquette (opacité 0,85), il passerait sous la carte
+       suivante et serait transparent */
+    pan = h("div", { class: "dzw-tb-choix-pan" }, champ, liste, reste);
+    document.body.appendChild(pan);
+    const r = bouton.getBoundingClientRect(), large = Math.max(r.width, Math.min(320, innerWidth - 32));
+    pan.style.width = `${large}px`;
+    pan.style.left = `${Math.max(16, Math.min(r.left, innerWidth - large - 16)) + scrollX}px`;
+    pan.style.top = `${r.bottom + 4 + scrollY}px`;
+    window.addEventListener("dz:filtres", horsService);
+    window.addEventListener("resize", horsService);
+    bouton.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", dehors, true);
+    const i0 = [["", vide], ...items].findIndex(([v]) => String(v) === actuel);
+    actif = !debut && i0 > 0 && i0 < MAX_CHOIX ? i0 : 0;
+    dessiner();
+    redessiner = dessiner;
+    champ.focus();
+  };
+  bouton.addEventListener("click", (e) => { e.preventDefault(); if (pan) fermer(true); else ouvrir(""); });
+  bouton.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); ouvrir(""); }
+    else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); ouvrir(e.key); }
+  });
+  /* liste lue dans une source (comme la liste déroulante) */
+  if (c.source) listeSource(c.source, c.params).then((d) => {
+    const k = c.cle || "cle";
+    items = items.concat((d.lignes || []).filter((l) => l[k] !== null && l[k] !== undefined && l[k] !== "")
+      .map((l) => [l[k], (c.libelles && c.libelles[l[k]]) || (c.champ && l[c.champ]) || (o.libelles && o.libelles[l[k]]) || l[k]]));
+    if (actuel && actuel !== "tout") {
+      texte.textContent = nomDe(actuel);
+      const b = bar.parentNode && bar.parentNode.querySelector(`[data-puce="${c.param}"]`);
+      if (b) b.textContent = `${c.titre || c.param} : ${nomDe(actuel)}`;
+    }
+    if (redessiner) redessiner();
+  }).catch(() => {});
+  return boite;
+};
+
 const vueFiltres = (el, o) => {
   const url = lireUrl();
   const champs = o.champs || [];
@@ -707,6 +1013,8 @@ const vueFiltres = (el, o) => {
       const inp = h("input", { type: "date", value: url[c.param] || "" });
       inp.addEventListener("change", () => ecrireUrl({ ...lireUrl(), [c.param]: inp.value, periode: "", j: "", ...Object.fromEntries(champs.filter((x) => (x.exclut || []).includes(c.param)).map((x) => [x.param, ""])), page: "" }));
       bar.appendChild(h("label", {}, c.titre || c.param, inp));
+    } else if (c.recherche) {
+      bar.appendChild(h("label", {}, c.titre || c.param, choixCherchable(c, o, url, (c.exclut || []).some((k) => url[k]), bar)));
     } else {
       /* champ exclusif (ex. raccourci de période face à des dates libres) : il s'efface quand l'autre est posé */
       const libre = (c.exclut || []).some((k) => url[k]);
@@ -746,7 +1054,7 @@ register("tableau", (el) => {
     source: conf(el, "source", ""), vue: conf(el, "vue", "kpi"), titre: conf(el, "titre", ""), mesure: conf(el, "mesure", ""),
     mesures: conf(el, "mesures", null), format: conf(el, "format", ""), libelles: conf(el, "libelles", {}), params: conf(el, "params", ""),
     rafraichir: conf(el, "rafraichir", 0), hauteur: conf(el, "hauteur", 0), lien: conf(el, "lien", ""), colonnes: conf(el, "colonnes", null),
-    champs: conf(el, "champs", []), sous: conf(el, "sous", ""), inverse: conf(el, "inverse", false), max: conf(el, "max", 12), couleurs: conf(el, "couleurs", null), ignorer: conf(el, "ignorer", ""),
+    champs: conf(el, "champs", []), sous: conf(el, "sous", ""), inverse: conf(el, "inverse", false), max: conf(el, "max", 12), tout: conf(el, "tout", ""), toutColonnes: conf(el, "tout-colonnes", null), couleurs: conf(el, "couleurs", null), ignorer: conf(el, "ignorer", ""),
     libellesSource: conf(el, "libelles-source", ""), libellesCle: conf(el, "libelles-cle", "id"), libellesChamp: conf(el, "libelles-champ", "nom"),
     sur: conf(el, "sur", ""), clic: conf(el, "clic", null), alerte: conf(el, "alerte", true), attention: conf(el, "attention", null), vide: conf(el, "vide", ""),
     tuile: conf(el, "tuile", null), bascule: conf(el, "bascule", null), masquerRefus: conf(el, "masquer-refus", false), lienBarre: conf(el, "lien-barre", ""),

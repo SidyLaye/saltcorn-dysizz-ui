@@ -50,6 +50,10 @@ Sous 980 px, tout passe sur une colonne.
 
 Il lit une source de données (`/dysizz-ui/sources`). Vues :
 - `kpi`, `courbe`, `barres`, `anneau` ;
+- `barres` : `max` lignes (12), puis `tout` (ex. `"origines"`) pour une ligne « + n autres » qui ouvre toutes les
+  lignes dans une fenêtre en tableau (recherche, tri par en-tête, pages de 20) sans allonger la page ; `tout-colonnes`
+  ajoute des colonnes à cette fenêtre ;
+- `filtres` : `recherche: true` sur une liste de choix longue (recherche, 10 choix affichés au plus) ;
 - `liste` : groupée et repliable avec `grouper` / `replie` ;
 - `fiche`, `grille`, `titre`, `note` ;
 - `filtres` : les filtres et les onglets `boutons` vivent dans l'adresse.

@@ -2,6 +2,25 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## 3.15.9
+
+### Ajouté
+- Bloc « tableau », vue `barres` : réglage `tout` (ex. `"tout": "origines"`, ou `"canal/canaux"` pour le
+  singulier et le pluriel). Au-delà de `max`, une dernière ligne « + 73 autres origines · [Tout voir ›] » dit combien
+  il en reste et ce qu'elles pèsent ensemble (nombre et part). Elle ouvre une fenêtre avec toutes les lignes, en tableau
+  comme les listes : recherche sans accent ni majuscule, tri en cliquant un en-tête (▲▼), pages de 20 avec le pied des
+  listes (« ‹ Précédent 1 / 5 Suivant › »). Un clic sur une ligne fait ce que fait la barre (filtre la page ou ouvre
+  son lien). La page garde sa hauteur ; la fenêtre suit les filtres de la page, période libre comprise. Échap,
+  « Fermer » ou un clic à côté la ferment. Une part non nulle qui s'arrondirait à 0 s'écrit « < 1 % ».
+- Réglage `tout-colonnes` (JSON `[{champ, titre, format, aide}]`) : colonnes en plus dans la fenêtre (ex. la qualité
+  par origine), triables ; `aide` s'affiche au survol de l'en-tête. Une valeur vide va toujours en fin de tri.
+- Filtres : réglage `recherche: true` sur une liste de choix (ex. l'origine, 88 choix et plus). Même allure qu'une liste
+  déroulante ; au clic, un petit panneau avec une recherche et les 10 premiers choix, puis « + n autres : précisez la
+  recherche ». Clavier : ↓ ↑, Entrée, Échap ; une lettre tapée sur le bouton commence la recherche. Le choix
+  s'applique tout de suite.
+  Sans ces réglages, rien ne change (barres coupées à `max`, 12 par défaut ; listes déroulantes).
+  Test : `tests/widgets.test.mjs` (« barres « tout » »).
+
 ## 3.15.8
 
 ### Ajouté
