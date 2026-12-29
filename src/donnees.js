@@ -172,13 +172,13 @@ const valider = (def) => {
     plan.tri = def.tri && tris.includes(def.tri) ? def.tri : tris[0];
     plan.sens = def.sens === "asc" ? "asc" : "desc";
     plan.par_page = Math.min(Math.max(+def.par_page || 50, 1), 200);
-    /* valeur d'une ligne parente, via un champ clé : { champ, table, valeur } */
+    /* valeur d'une ligne parente, via un champ clé : { champ, table, valeur } ; « liste » : le champ contient plusieurs numéros (« 3, 1, 2 ») */
     plan.parents = {};
     for (const [nom, e] of Object.entries(def.parents || {})) {
       if (!/^[a-z][a-z0-9_]{0,40}$/.test(nom) || champOk(table, nom)) { err.push(`parent « ${nom} » : nom invalide ou déjà pris par un champ`); continue; }
       const pt = Table.findOne({ name: e && e.table });
       if (!pt || !champOk(table, e.champ) || !champOk(pt, e.valeur)) { err.push(`parent « ${nom} » : table, champ clé ou valeur inconnus`); continue; }
-      plan.parents[nom] = { table: pt.name, champ: e.champ, valeur: e.valeur };
+      plan.parents[nom] = { table: pt.name, champ: e.champ, valeur: e.valeur, liste: e.liste === true };
     }
     plan.enfants = {};
     for (const [nom, e] of Object.entries(def.enfants || {})) {
@@ -410,7 +410,9 @@ const executer = async (plan, query, user) => {
     const page = Math.max(Math.floor(+query.page || 1), 1);
     const cols = plan.champs.map((c) => `a.${q(c)}`);
     for (const [nom, e] of Object.entries(plan.parents || {}))
-      cols.push(`(select p.${q(e.valeur)} from ${schema}${q(e.table)} p where p."id" = a.${q(e.champ)}) as ${q(nom)}`);
+      cols.push(e.liste
+        ? `(select string_agg(coalesce(p.${q(e.valeur)}::text, 'n° ' || n.v), ', ' order by p.${q(e.valeur)}::text nulls last, n.v) from (select distinct v from regexp_split_to_table(a.${q(e.champ)}::text, '[^0-9]+') v where v <> '') n left join ${schema}${q(e.table)} p on p."id"::text = n.v) as ${q(nom)}`
+        : `(select p.${q(e.valeur)} from ${schema}${q(e.table)} p where p."id" = a.${q(e.champ)}) as ${q(nom)}`);
     for (const [nom, e] of Object.entries(plan.enfants)) {
       const extra = e.si && Object.keys(e.si).length ? ` and ${whereSql(e.si, ph)}` : "";
       const base = `from ${schema}${q(e.table)} c where c.${q(e.ref)} = a.${q(e.cle || "id")}${extra}`;
@@ -424,7 +426,7 @@ const executer = async (plan, query, user) => {
     const ph2 = params();
     const w2 = clause(where, extras, ph2);
     const total = +(await lire(`select count(*) as n from ${schema}${q(plan.table)} a${w2 ? ` where ${w2}` : ""}`, ph2.values))[0].n;
-    return { type: "liste", lignes, total, page, par_page: parPage, tri, sens };
+    return { type: "liste", lignes, total, page, par_page: parPage, tri, sens, tris: plan.tris };
   }
 
   const mesures = Object.entries(plan.mesures).map(([nom, m]) => `${mesureSql(m, ph)} as ${q(nom)}`);

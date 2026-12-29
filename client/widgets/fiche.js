@@ -26,7 +26,7 @@
      à l'enregistrement par /dysizz/fiche/:table/fichier/:champ ; lisible par les administrateurs et son auteur.
    - data-bouton (« Enregistrer »), data-titre, data-titre-nouveau, data-supprimer (true : bouton Supprimer).
    Tout est vérifié par le serveur (API Saltcorn) : droits, propriétaire, champs protégés, contrôles. */
-import { register, css, h, conf, csrf } from "./_commun.js";
+import { register, css, h, conf, csrf, noterEcriture } from "./_commun.js";
 
 css("fiche", `.dzw-fi{max-width:760px;padding:22px 24px;box-sizing:border-box}
 .dzw-fi,.dzw-fi p,.dzw-fi label,.dzw-fi button,.dzw-fi input,.dzw-fi select,.dzw-fi textarea{font-family:var(--dz-font-body,inherit)}
@@ -43,6 +43,7 @@ css("fiche", `.dzw-fi{max-width:760px;padding:22px 24px;box-sizing:border-box}
 .dzw-fi-q .msg{color:#b91c1c;font-size:.8rem;margin-top:4px}
 .dzw-fi-q .ro{padding:9px 0;opacity:.85}
 .dzw-fi-sw{display:inline-flex;align-items:center;gap:12px;cursor:pointer;font-weight:600}
+.dzw-fi-q>label.dzw-fi-sw{display:inline-flex;margin-bottom:0}
 .dzw-fi-sw input{margin-right:2px!important}
 .dzw-fi-sw input{width:40px;height:22px;appearance:none;-webkit-appearance:none;border-radius:99px;background:var(--dz-border-strong,#cbd5e1);position:relative;cursor:pointer;transition:background .15s;flex:none;margin:0}
 .dzw-fi-sw input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
@@ -55,7 +56,7 @@ css("fiche", `.dzw-fi{max-width:760px;padding:22px 24px;box-sizing:border-box}
 .dzw-fi-act button[disabled]{opacity:.6;cursor:wait}
 .dzw-fi-err{background:color-mix(in srgb,#dc2626 10%,transparent);color:#991b1b;border-radius:10px;padding:10px 12px;margin:0 0 14px;font-size:.9rem}
 .dzw-fi-ok{background:color-mix(in srgb,#059669 12%,transparent);color:#065f46;border-radius:10px;padding:10px 12px;margin:0 0 14px;font-size:.9rem}
-.dzw-fi-mtete{display:flex;gap:10px;align-items:center;margin-bottom:8px}.dzw-fi-cherche{flex:1;border:1px solid var(--dz-border,#d1d5db);border-radius:10px;padding:8px 12px;font:inherit;background:var(--dz-surface,#fff);color:inherit}
+.dzw-fi-mtete{display:flex;gap:10px;align-items:center;margin-bottom:8px}.dzw-fi-mtete>:not(input){flex:none;white-space:nowrap}.dzw-fi-cherche{flex:1;min-width:0;border:1px solid var(--dz-border,#d1d5db);border-radius:10px;padding:8px 12px;font:inherit;background:var(--dz-surface,#fff);color:inherit}
 .dzw-fi-compte{font-size:.82rem;opacity:.7;white-space:nowrap}
 .dzw-fi-liste{max-height:360px;overflow:auto;border:1px solid var(--dz-border,#e5e7eb);border-radius:10px;padding:6px 10px}
 .dzw-fi-grp{padding:4px 0}.dzw-fi-grp+.dzw-fi-grp{border-top:1px solid var(--dz-border,#e5e7eb)}
@@ -84,6 +85,8 @@ register("fiche", async (el) => {
   const noms = [...new Set([...plan.filter((x) => typeof x === "string"), ...(plan.length ? [...caches, ...moi] : [])])];
   const titres = conf(el, "titres", {}), aides = conf(el, "aides", {}), libelles = conf(el, "libelles", {}), si = conf(el, "si", {});
   const depart = { ...conf(el, "valeurs", {}) };
+  /* data-requis : champs obligatoires sur cette page même si la table les accepte vides ; data-emails : textes qui contiennent des adresses */
+  const requis = new Set(conf(el, "requis", [])), emails = new Set(conf(el, "emails", []));
   el.appendChild(h("div", { class: "dzw-fi-sq" }));
 
   let d;
@@ -97,6 +100,7 @@ register("fiche", async (el) => {
     el.appendChild(h("div", { class: "dzw-fi-err" }, `Fiche impossible à ouvrir : ${e.message}`));
     return;
   }
+  for (const c of d.champs) if (requis.has(c.nom)) c.requis = true;
   const creation = !d.id;
   const parNom = Object.fromEntries(d.champs.map((c) => [c.nom, c]));
   /* valeurs de départ d'une création : data-valeurs, puis paramètres d'adresse au nom d'un champ */
@@ -128,8 +132,8 @@ register("fiche", async (el) => {
       for (const l of vis) { const g = cfg.grouper ? String(l[cfg.grouper] ?? "") : ""; if (!groupes.has(g)) groupes.set(g, []); groupes.get(g).push(l); }
       boite.replaceChildren(...[...groupes.entries()].sort((a, b) => a[0].localeCompare(b[0], "fr")).map(([g, ls]) => h("div", { class: "dzw-fi-grp" },
         cfg.grouper ? h("label", { class: "dzw-fi-grp-t" }, h("input", { type: "checkbox", checked: ls.every((l) => coches.has(String(l.id))), onchange: (e) => { ls.forEach((l) => (e.target.checked ? coches.add(String(l.id)) : coches.delete(String(l.id)))); dessiner(); } }), g || "(sans)") : null,
-        ls.map((l) => h("label", { class: "dzw-fi-m" }, h("input", { type: "checkbox", checked: coches.has(String(l.id)), onchange: (e) => { e.target.checked ? coches.add(String(l.id)) : coches.delete(String(l.id)); compte.textContent = `${coches.size} coché(s)`; } }), nomDe(l))))));
-      compte.textContent = `${coches.size} coché(s)`;
+        ls.map((l) => h("label", { class: "dzw-fi-m" }, h("input", { type: "checkbox", checked: coches.has(String(l.id)), onchange: (e) => { e.target.checked ? coches.add(String(l.id)) : coches.delete(String(l.id)); compte.textContent = `${coches.size} ${coches.size > 1 ? "cochés" : "coché"}`; } }), nomDe(l))))));
+      compte.textContent = `${coches.size} ${coches.size > 1 ? "cochés" : "coché"}`;
     };
     cherche.addEventListener("input", dessiner);
     fetch(`/dysizz/fiche/${encodeURIComponent(cfg.table)}/lignes?champs=${encodeURIComponent(champsL.join(","))}`, { credentials: "same-origin", headers: { Accept: "application/json" } })
@@ -172,7 +176,7 @@ register("fiche", async (el) => {
         /* pièce jointe : envoyée au moment d'enregistrer ; sans nouveau choix, le fichier actuel est gardé */
         input = h("input", { type: "file", id: idc, accept: c.accept || null });
         wrap.append(h("label", { for: idc }, label, c.requis && !v ? h("span", { class: "req", "aria-hidden": "true" }, "*") : null), input,
-          v ? h("p", { class: "aide" }, "Fichier actuel : ", h("a", { href: `/files/serve/${encodeURIComponent(v)}`, target: "_blank", rel: "noopener" }, String(v).split("/").pop()), " (en choisir un autre le remplace)") : null);
+          v ? h("p", { class: "aide" }, "Fichier actuel : ", h("a", { href: `/files/serve/${encodeURIComponent(v)}`, target: "_blank", rel: "noopener" }, String(v).split("/").pop()), " (en choisir un autre le remplace)") : "");
         if (aide) wrap.appendChild(h("p", { class: "aide" }, aide));
         ctrls[c.nom] = { c, input, wrap, actuel: v };
         return wrap;
@@ -213,11 +217,20 @@ register("fiche", async (el) => {
     const { c, input } = k;
     if (c.type === "oui_non") return input.checked;
     if (c.type === "fichier") return input.files && input.files[0] ? input.files[0] : k.actuel || null;
-    const s = input.value;
+    const s = c.type === "email" ? input.value.trim() : input.value;
     if (s === "") return null;
     if (c.type === "nombre") return Number(s);
     if (c.type === "cle") return /^\d+$/.test(s) ? Number(s) : s;
     return s;
+  };
+
+  /* adresse e-mail mal écrite : elle ferait échouer les envois ; une valeur déjà enregistrée et non touchée ne bloque pas */
+  const ADRESSE = /^[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}$/i;
+  const adresseFausse = (k, v) => {
+    if (typeof v !== "string" || (k.c.type !== "email" && !emails.has(k.c.nom)) || (!creation && v === (k.c.valeur ?? "").trim())) return "";
+    if (k.c.type === "email" && !emails.has(k.c.nom)) return ADRESSE.test(v) ? "" : "Adresse e-mail incomplète";
+    const mal = v.split(/[\s,;]+/).filter((x) => x && !ADRESSE.test(x));
+    return mal.length ? `Adresse e-mail incomplète : ${mal.join(", ")}` : "";
   };
 
   const montrer = (cls, texte) => { alerte.className = cls; alerte.textContent = texte; alerte.hidden = !texte; if (texte) alerte.scrollIntoView({ block: "nearest", behavior: "smooth" }); };
@@ -225,6 +238,7 @@ register("fiche", async (el) => {
     const r = await fetch(adresse, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json", "CSRF-Token": csrf() }, body: JSON.stringify(corps || {}) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) throw new Error(j.error === "Not authorized" ? "vous n'avez pas le droit de faire cette modification" : j.error || `HTTP ${r.status}`);
+    noterEcriture();
     return j;
   };
 
@@ -254,11 +268,11 @@ register("fiche", async (el) => {
             const tous = ls.every((l) => membres.coches.has(String(l.id)));
             return h("div", { class: "dzw-fi-grp" },
               M.grouper ? h("label", { class: "dzw-fi-grp-t" }, h("input", { type: "checkbox", checked: tous, onchange: (e) => { ls.forEach((l) => (e.target.checked ? membres.coches.add(String(l.id)) : membres.coches.delete(String(l.id)))); dessiner(); } }), g || "(sans)", h("small", {}, ` ${ls.filter((l) => membres.coches.has(String(l.id))).length}/${ls.length}`)) : null,
-              ls.map((l) => h("label", { class: "dzw-fi-m" }, h("input", { type: "checkbox", checked: membres.coches.has(String(l.id)), onchange: (e) => { e.target.checked ? membres.coches.add(String(l.id)) : membres.coches.delete(String(l.id)); compte.textContent = `${membres.coches.size} coché(s)`; } }),
+              ls.map((l) => h("label", { class: "dzw-fi-m" }, h("input", { type: "checkbox", checked: membres.coches.has(String(l.id)), onchange: (e) => { e.target.checked ? membres.coches.add(String(l.id)) : membres.coches.delete(String(l.id)); compte.textContent = `${membres.coches.size} ${membres.coches.size > 1 ? "cochés" : "coché"}`; } }),
                 nomDe(l), M.detail && l[M.detail] && !M.grouper ? h("small", {}, ` · ${l[M.detail]}`) : null,
                 l[M.champ] && String(l[M.champ]) !== String(d.id) ? h("em", { title: "Déjà dans un autre groupe : le cocher l'y déplace" }, " (ailleurs)") : null)));
           }));
-          compte.textContent = `${membres.coches.size} coché(s)`;
+          compte.textContent = `${membres.coches.size} ${membres.coches.size > 1 ? "cochés" : "coché"}`;
         };
         cherche.addEventListener("input", dessiner);
         bloc.replaceChildren(bloc.firstChild, h("div", { class: "dzw-fi-mtete" }, cherche, compte), liste, M.aide ? h("p", { class: "aide" }, M.aide) : null);
@@ -280,21 +294,28 @@ register("fiche", async (el) => {
   const act = h("div", { class: "dzw-fi-act" });
   const ok = h("button", { type: "submit", class: "ok" }, conf(el, "bouton", "Enregistrer"));
   act.appendChild(ok);
-  act.appendChild(h("button", { type: "button", class: "sec", onclick: () => history.back() }, "Annuler"));
+  act.appendChild(h("button", { type: "button", class: "sec", onclick: () => {
+    /* page ouverte seule (nouvel onglet, lien d'un mail) : pas de page précédente, on suit le lien de retour de l'écran */
+    if (history.length > 1) history.back(); else location.href = (document.querySelector("a.dz-ecran-retour") || {}).href || "/";
+  } }, "Annuler"));
   if (!creation && conf(el, "supprimer", false) && d.droits && d.droits.supprimer) {
     act.appendChild(h("button", { type: "button", class: "suppr", onclick: async () => {
       if (!confirm("Supprimer cette fiche ? C'est définitif.")) return;
-      try { await appel(`/api/${encodeURIComponent(table)}/delete/${d.id}`); location.href = conf(el, "apres-suppression", "") || document.referrer || "/"; } catch (e) { montrer("dzw-fi-err", `Suppression impossible : ${e.message}`); }
+      try { await appel(`/api/${encodeURIComponent(table)}/delete/${d.id}`); location.href = conf(el, "apres-suppression", "") || document.referrer || (document.querySelector("a.dz-ecran-retour") || {}).href || "/"; } catch (e) { montrer("dzw-fi-err", `Suppression impossible : ${e.message}`); }
     } }, "Supprimer"));
   }
   if (d.droits && !d.droits.ecrire) { ok.disabled = true; ok.title = "Lecture seule"; }
   form.appendChild(act);
 
+  /* retour en arrière du navigateur : la page gardée en mémoire retrouve un bouton utilisable */
+  const libelleOk = ok.textContent;
+  window.addEventListener("pageshow", (e) => { if (e.persisted) { ok.disabled = !!(d.droits && !d.droits.ecrire); ok.textContent = libelleOk; form.removeAttribute("aria-busy"); } });
+
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     montrer("", "");
     const corps = {};
-    let manque = 0;
+    let manque = 0, faux = 0;
     for (const k of Object.values(ctrls)) {
       k.wrap.classList.remove("err");
       const m = k.wrap.querySelector(".msg"); if (m) m.remove();
@@ -304,12 +325,18 @@ register("fiche", async (el) => {
         manque++; k.wrap.classList.add("err"); k.wrap.appendChild(h("div", { class: "msg" }, "À remplir"));
         continue;
       }
+      const adresse = adresseFausse(k, v);
+      if (adresse) { faux++; k.wrap.classList.add("err"); k.wrap.appendChild(h("div", { class: "msg" }, adresse)); continue; }
       corps[k.c.nom] = v;
     }
     if (creation) for (const nom of cache) if (d.utilisateur) corps[nom] = d.utilisateur;
     for (const nom of caches) if (parNom[nom]) { const v = creation ? depart[nom] : parNom[nom].valeur; if (v !== undefined && v !== null && v !== "") corps[nom] = /^\d+$/.test(String(v)) && ["cle", "nombre"].includes(parNom[nom].type) ? Number(v) : v; }
     if (manque) { montrer("dzw-fi-err", manque > 1 ? `${manque} champs à remplir.` : "Un champ à remplir."); return; }
-    ok.disabled = true;
+    if (faux) { montrer("dzw-fi-err", faux > 1 ? `${faux} champs à corriger.` : "Un champ à corriger."); return; }
+    /* l'attente se voit ; une fois enregistré, le bouton reste bloqué jusqu'à la page suivante (pas de second envoi) */
+    const texte = ok.textContent;
+    let part = false;
+    ok.disabled = true; ok.textContent = "Enregistrement…"; form.setAttribute("aria-busy", "true");
     try {
       /* pièces jointes : chaque nouveau fichier est d'abord envoyé, le champ reçoit sa référence */
       for (const [nom, v] of Object.entries(corps)) {
@@ -326,13 +353,13 @@ register("fiche", async (el) => {
       const errM = await enregistrerMembres(nid);
       if (errM.length) { montrer("dzw-fi-err", `Fiche enregistrée, mais ${errM.length} rattachement(s) refusé(s) : ${errM[0]}`); return; }
       const apres = conf(el, "apres", "");
-      if (apres && /^\/(?!\/)/.test(apres)) { location.href = modele(apres, { ...corps, id: nid }); return; }
-      if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { history.back(); return; }
+      if (apres && /^\/(?!\/)/.test(apres)) { part = true; location.href = modele(apres, { ...corps, id: nid }); return; }
+      if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) { part = true; history.back(); return; }
       montrer("dzw-fi-ok", "Enregistré.");
     } catch (e) {
       montrer("dzw-fi-err", `Enregistrement impossible : ${e.message}`);
     } finally {
-      ok.disabled = false;
+      if (!part) { ok.disabled = false; ok.textContent = texte; form.removeAttribute("aria-busy"); }
     }
   });
 });

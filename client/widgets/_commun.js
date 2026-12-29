@@ -94,3 +94,7 @@ css("base", `
 @media (max-width:640px){.dzw-b:not(.garde) span.dzw-lbl{display:none}}
 `);
 export const btn = (icon, label, onclick, extra = {}) => h("button", { type: "button", class: "dzw-b", title: label, onclick, ...extra }, icon ? h("i", { class: icon }) : null, h("span", { class: "dzw-lbl" }, label));
+
+/* après un enregistrement, les listes ouvertes dans la minute sont relues sans la réserve du serveur (elle montrait l'ancienne valeur) */
+export const noterEcriture = () => { try { sessionStorage.setItem("dz:ecrit", String(Date.now())); } catch (e) { /* pas bloquant */ } };
+export const ecritRecemment = () => { try { return Date.now() - Number(sessionStorage.getItem("dz:ecrit") || 0) < 60000; } catch (e) { return false; } };

@@ -22,7 +22,7 @@
 
    Les filtres vivent dans l'adresse de la page : un lien filtré se partage,
    Retour fonctionne, et changer un filtre ne recharge que les blocs. */
-import { register, css, h, conf, csrf } from "./_commun.js";
+import { register, css, h, conf, csrf, noterEcriture, ecritRecemment } from "./_commun.js";
 
 css("tableau", `.dzw-tb-case{width:34px;text-align:center}.dzw-tb-case input{width:17px;height:17px;cursor:pointer;accent-color:var(--dz-primary,#2563eb)}
 .dzw-tb-sel{position:sticky;top:8px;z-index:5;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--dz-primary,#2563eb) 9%,var(--dz-surface,#fff));border:1px solid color-mix(in srgb,var(--dz-primary,#2563eb) 30%,transparent)}
@@ -106,7 +106,7 @@ css("tableau", `.dzw-tb-case{width:34px;text-align:center}.dzw-tb-case input{wid
 .dzw-tb-titre h1{margin:0 6px 0 0;font-size:clamp(1.4rem,2.4vw,1.85rem);letter-spacing:-.02em;line-height:1.2}
 .dzw-tb-titre p{margin:4px 0 0;opacity:.7;font-size:.93rem}
 .dzw-tb-l.gras{font-weight:600}.dzw-tb-l.discret{opacity:.62;font-size:.82rem}.dzw-tb-l.mono{font-family:ui-monospace,Menlo,monospace;font-size:.8rem;opacity:.75}
-.dzw-tb-l.alerte{color:#b45309;font-size:.8rem}
+.dzw-tb-l.alerte{color:#b45309;font-size:.8rem}.dzw-tb-l.tel{white-space:nowrap}
 .dzw-tb-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .dzw-tb-table tr.att td:first-child{box-shadow:inset 3px 0 0 #f59e0b}
 .dzw-tb-barres.pc .dzw-tb-barre{grid-template-columns:minmax(90px,38%) 1fr auto 44px}
@@ -156,7 +156,7 @@ html[data-dz-motion=off] .dzw-tb-fen .boite{animation:none}
 .dzw-tb-puce button:hover{background:color-mix(in srgb,var(--dz-primary,#2563eb) 20%,transparent)}
 .dzw-tb-bouton{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid var(--dz-border,#d1d5db);background:var(--dz-surface,#fff);color:inherit;cursor:pointer;font:inherit;font-size:.88rem;min-height:40px}
 .dzw-tb-bouton:hover{border-color:var(--dz-primary,#2563eb)}
-.dzw-tb-modale{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:20px}
+.dzw-tb-modale{position:fixed;inset:0;z-index:1070;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:20px}
 .dzw-tb-modale .boite{background:var(--dz-surface,#fff);color:var(--dz-text,#0f172a);border-radius:14px;width:min(900px,100%);max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
 .dzw-tb-modale .tete{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--dz-border,#e5e7eb)}
 .dzw-tb-modale .tete button{border:1px solid var(--dz-border,#d1d5db);background:none;border-radius:8px;padding:6px 12px;cursor:pointer;color:inherit}
@@ -221,12 +221,31 @@ const invaliderLecture = d => {
   if(!d?.dzf_lecture || timerLecture) return;
   timerLecture=setTimeout(()=>{timerLecture=null;if(!document.hidden) window.dispatchEvent(new Event("dz:rafraichir"));},750);
 };
+/* doigt ou souris appuyé : rien n'est redessiné dessous, sinon le bouton est remplacé avant le relâchement et le clic se perd */
+let appui = false;
+const relache = (e) => { if (!appui || (e.type === "blur" && e.target !== window)) return; setTimeout(() => { appui = false; window.dispatchEvent(new Event("dz:relache")); }, 250); };
+window.addEventListener("pointerdown", () => { appui = true; }, true);
+for (const ev of ["pointerup", "pointercancel", "blur"]) window.addEventListener(ev, relache, true);
 window.addEventListener("load",brancherLecture);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden) brancherLecture();});
 const NF = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const NF0 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 
+/* phrase : sa colonne reste assez large pour être lue en quelques lignes */
+const phrase = (dedans) => [].concat(dedans).some((x) => { const t = typeof x === "string" ? x : x && x.className !== "dzw-tb-badges" ? x.textContent || "" : ""; return t.length > 60 && /\s/.test(t); });
+/* téléphone français écrit d'un bloc : « +33 6 80 13 42 58 », « 06 77 34 24 03 » */
+const estTel = (v) => typeof v === "string" && /^(?:\+33|0)[1-9]\d{8}$/.test(v);
+const telLisible = (s) => (s[0] === "+" ? `+33 ${s[3]} ${s.slice(4).match(/../g).join(" ")}` : s.match(/../g).join(" "));
+
+/* {"email":"a@b.fr","email_leasing":null} (rangé ainsi par Immofacile) : seulement les valeurs remplies */
+const valeursDe = (v) => {
+  let o = v;
+  if (typeof v === "string") { if (!/^\{\s*"/.test(v)) return v; try { o = JSON.parse(v); } catch (e) { return v; } }
+  if (!o || typeof o !== "object" || Array.isArray(o) || o instanceof Date) return v;
+  const l = Object.values(o); return l.some((x) => x && typeof x === "object") ? v : l.filter((x) => x !== null && x !== "").join(" · ");
+};
 export const formater = (v, fmt) => {
+  if (!fmt) v = valeursDe(v);
   /* oui / non : booléen Postgres (true, 1, "t"…) ; vide = non */
   if (fmt === "oui_non") return [true, 1, "1", "t", "true", "oui"].includes(typeof v === "string" ? v.toLowerCase() : v) ? "oui" : "non";
   if (v === null || v === undefined || v === "") return "—";
@@ -249,6 +268,8 @@ export const formater = (v, fmt) => {
     if (isNaN(m)) return String(v);
     return m < 60 ? `il y a ${Math.max(1, Math.round(m))} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`;
   }
+  /* un texte fait de chiffres est un numéro (référence, téléphone, code postal), pas une quantité : jamais regroupé par milliers */
+  if (!fmt && typeof v === "string") return estTel(v) ? telLisible(v) : v;
   const n = +v;
   if (isNaN(n)) return String(v);
   if (fmt === "euro") return NF0.format(n) + " €";
@@ -268,7 +289,7 @@ const ecrireUrl = (obj) => {
 window.addEventListener("popstate", () => window.dispatchEvent(new Event("dz:filtres")));
 
 const charger = async (source, params) => {
-  const r = await fetch(`/dysizz/donnees/${encodeURIComponent(source)}?${new URLSearchParams(params)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+  const r = await fetch(`/dysizz/donnees/${encodeURIComponent(source)}?${new URLSearchParams(ecritRecemment() ? { ...params, _dz_frais: "1" } : params)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erreur || `HTTP ${r.status}`);
   return j;
@@ -307,7 +328,9 @@ const vrai = (si, l) => {
 /* « {prenom} {nom} », « {prix|euro} », « {source|libelle} » */
 /* segments séparés par « · » : un segment dont toutes les valeurs sont vides disparaît
    (« {type} · {pieces} pièces · {surface} m² » sans surface → « Maison · 4 pièces ») */
-const modele = (tpl, l, o) => String(tpl ?? "").split(" · ").map((seg) => {
+/* « 1 acquéreur(s) » → « 1 acquéreur », « 12 acquéreur(s) » → « 12 acquéreurs » */
+const accorder = (t) => t.replace(/(\d[\d\u00a0\u202f]*)((?: [\p{L}-]+\(s\))+)/gu, (_, n, mots) => n + mots.replace(/\(s\)/g, +n.replace(/\D/g, "") > 1 ? "s" : ""));
+const modele = (tpl, l, o) => accorder(String(tpl ?? "").split(" · ").map((seg) => {
   let n = 0, vides = 0;
   const r = seg.replace(/\{(\w+)(?:\|(\w+))?\}/g, (_, k, f) => {
     const v = l[k];
@@ -317,12 +340,14 @@ const modele = (tpl, l, o) => String(tpl ?? "").split(" · ").map((seg) => {
     return f ? formater(v, f) : String(v);
   });
   return n && vides === n ? "" : r;
-}).filter((x) => x.trim()).join(" · ").replace(/\s+/g, " ").trim();
+}).filter((x) => x.trim()).join(" · ").replace(/[^\S\u00a0\u202f]+/g, " ").trim());
 /* « @champ » : adresse toute faite lue dans la ligne (seulement une adresse du site, commençant par « / ») */
 const lienDe = (tpl, l) => {
   const m = /^@(\w+)$/.exec(String(tpl));
   if (m) { const v = String(l[m[1]] ?? ""); return /^\/(?!\/)/.test(v) ? v : null; }
-  return String(tpl).replace(/\{(\w+)\}/g, (_, k) => encodeURIComponent(l[k] ?? ""));
+  /* « tel: » : le « + » de l'indicatif reste tel quel, sinon le téléphone compose un autre numéro */
+  const tel = /^tel:/.test(String(tpl));
+  return String(tpl).replace(/\{(\w+)\}/g, (_, k) => (tel ? String(l[k] ?? "").replace(/[^\d+]/g, "") : encodeURIComponent(l[k] ?? "")));
 };
 
 /* ── vues ──────────────────────────────────────────────────────────────── */
@@ -333,7 +358,7 @@ const vueKpi = (el, d, o) => {
   const den = o.sur && d.valeurs ? +d.valeurs[o.sur] || 0 : null;
   /* carte qui n'a rien à dire quand elle vaut zéro (ex. « lignes repliées ») */
   if (o.cacherZero && !(+v)) { el.hidden = true; return h("div", {}); }
-  const kids = [h("b", {}, formater(v, o.format), den !== null ? h("span", { class: "dzw-tb-pct" }, ` ${den ? Math.round((+v / den) * 100) : 0} %`) : null)];
+  const kids = [h("b", {}, formater(v, o.format), den !== null ? h("span", { class: "dzw-tb-pct" }, ` ${partFine(v, den)}`) : null)];
   if (d.precedent && d.precedent[m] != null && v != null) {
     const p = +d.precedent[m];
     const diff = +v - p;
@@ -350,8 +375,8 @@ const vueKpi = (el, d, o) => {
     el.classList.toggle("actif", actif);
     el.classList.toggle("alerte", o.alerte !== false && +v > 0);
     el.setAttribute("role", "button"); el.tabIndex = 0;
-    const go = () => { const n = { ...lireUrl(), page: "" }; for (const [k, x] of Object.entries(o.clic)) n[k] = actif ? "" : x; ecrireUrl(n); };
-    el.onclick = go; el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    const go = (e) => { if (e.target.closest && e.target.closest("details,a")) return; const n = { ...lireUrl(), page: "" }; for (const [k, x] of Object.entries(o.clic)) n[k] = actif ? "" : x; ecrireUrl(n); };
+    el.onclick = go; el.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && !e.target.closest("details,a")) { e.preventDefault(); go(e); } };
   }
   return h("div", { class: `dzw-tb-kpi${["depuis", "date", "dateheure", "jour", "age"].includes(o.format) ? " txt" : ""}` }, kids);
 };
@@ -567,7 +592,7 @@ const vueBarres = (el, d, o) => {
     const go = o.lienBarre ? () => (location.href = lienDe(o.lienBarre, l)) : filtre ? () => ecrireUrl({ ...lireUrl(), [filtre]: String(l.cle ?? "") }) : null;
     return go ? () => { if (avant) avant(); go(); } : null;
   };
-  const barre = (l, echelle, fin) => {
+  const barre = (l, echelle) => {
     const aller = allerDe(l);
     /* barre cliquable : atteignable au clavier (Tab, puis Entrée ou Espace) */
     return h("div", {
@@ -575,13 +600,13 @@ const vueBarres = (el, d, o) => {
     onclick: aller, tabindex: aller ? "0" : null, role: aller ? "link" : null,
     onkeydown: aller ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aller(); } } : null,
   }, h("span", {}, libelle(o, l.cle)), h("span", {}, h("i", { style: { width: `${Math.min(100, ((+l[m] || 0) / echelle) * 100)}%` } })), h("b", {}, formater(l[m], o.format)),
-    o.pourcent ? h("small", {}, fin ? partFine(l[m], tot) : `${partDe(l[m], tot)} %`) : null);
+    o.pourcent ? h("small", {}, partFine(l[m], tot)) : null);
   };
   /* « tout » : les lignes au-delà de « max » ne sont plus perdues. Une dernière ligne dit combien il en reste et
      ce qu'elles pèsent ensemble, et ouvre la fenêtre avec toutes les lignes. Sans « tout », coupe comme avant.
-     Avec « tout », la carte écrit aussi « < 1 % » comme la fenêtre (sans, l'affichage d'avant reste). */
+     Une part non nulle s'écrit « < 1 % », jamais « 0 % », sur la carte comme dans la fenêtre. */
   const mots = motsTout(o.tout);
-  const enfants = lignes.map((l) => barre(l, max, !!mots));
+  const enfants = lignes.map((l) => barre(l, max));
   const reste = toutes.slice(n);
   if (mots && reste.length) {
     const somme = reste.reduce((x, l) => x + (+l[m] || 0), 0);
@@ -622,7 +647,7 @@ const vueAnneau = (el, d, o) => {
   Object.entries({ x: 21, y: 23.5, "text-anchor": "middle", "font-size": 7, "font-weight": 700, fill: "currentColor" }).forEach(([k, v]) => t.setAttribute(k, v));
   t.textContent = formater(tot, o.format);
   svg.appendChild(t);
-  return h("div", { class: "dzw-tb-anneau" }, svg, h("div", { class: "dzw-tb-legende" }, top.map((l, i) => h("span", {}, h("i", { style: { background: PALETTE[i % PALETTE.length] } }), libelle(o, l.cle), h("b", {}, `${Math.round(((+l[m] || 0) / tot) * 100)} %`)))));
+  return h("div", { class: "dzw-tb-anneau" }, svg, h("div", { class: "dzw-tb-legende" }, top.map((l, i) => h("span", {}, h("i", { style: { background: PALETTE[i % PALETTE.length] } }), libelle(o, l.cle), h("b", {}, partFine(l[m], tot))))));
 };
 
 const cellule = (v, col, o, ligne) => {
@@ -646,7 +671,7 @@ const cellule = (v, col, o, ligne) => {
       if (court && t && t.length > court) t = t.slice(0, court).trimEnd() + "…";
       if (!t && x.vide === undefined) continue;
       const contenu = x.lien ? h("a", { href: lienDe(x.lien, ligne), onclick: (e) => e.stopPropagation() }, t || x.vide) : t || x.vide;
-      out.push(h("div", { class: `dzw-tb-l ${x.style || ""}` }, contenu));
+      out.push(h("div", { class: `dzw-tb-l ${x.style || ""}${estTel(brut) ? " tel" : ""}` }, contenu));
     }
     const badges = (col.badges || []).filter((b) => vrai(b.si, ligne) && modele(b.texte, ligne, o));
     if (badges.length) out.push(h("div", { class: "dzw-tb-badges" }, badges.map((b) => h("span", { class: "dzw-tb-pastille", style: { "--c": b.couleur || "#64748b" }, title: b.aide ? modele(b.aide, ligne, o) : null }, modele(b.texte, ligne, o)))));
@@ -707,6 +732,7 @@ const barreSelection = (o, etat) => {
     const r = await fetch(`/api/${encodeURIComponent(S.table)}/${encodeURIComponent(id)}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json", "CSRF-Token": csrf() }, body: JSON.stringify(corps) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.error) throw new Error(j.error === "Not authorized" ? "non autorisé" : j.error || `HTTP ${r.status}`);
+    noterEcriture();
   };
   const ouvrir = async () => {
     if (panneau) { panneau.remove(); panneau = null; return; }
@@ -733,7 +759,7 @@ const barreSelection = (o, etat) => {
       if (!changements.length) { msg.textContent = "Choisissez au moins un champ et sa nouvelle valeur."; return; }
       const corps = Object.fromEntries(changements);
       const ids = [...etat.sel];
-      if (!confirm(`Modifier ${ids.length} ligne(s) ?`)) return;
+      if (!confirm(accorder(`Modifier ${ids.length} ligne(s) ?`))) return;
       go.disabled = true;
       const erreurs = [];
       let fait = 0;
@@ -741,7 +767,7 @@ const barreSelection = (o, etat) => {
         try { await ecrire(id, corps); fait++; } catch (e) { erreurs.push(`${id} : ${e.message}`); }
         msg.textContent = `${fait + erreurs.length} / ${ids.length}…`;
       }
-      msg.textContent = erreurs.length ? `${fait} modifiée(s), ${erreurs.length} refusée(s) : ${erreurs.slice(0, 3).join(" ; ")}${erreurs.length > 3 ? "…" : ""}` : `${fait} ligne(s) modifiée(s).`;
+      msg.textContent = erreurs.length ? accorder(`${fait} modifiée(s), ${erreurs.length} refusée(s) : `) + `${erreurs.slice(0, 3).join(" ; ")}${erreurs.length > 3 ? "…" : ""}` : accorder(`${fait} ligne(s) modifiée(s).`);
       go.disabled = false;
       if (!erreurs.length) { etat.sel.clear(); panneau.remove(); panneau = null; etat.majSel(); }
       etat.relire("force");
@@ -779,11 +805,16 @@ const vueListe = (el, d, o, etat) => {
   if (!lignes.length && o.vide) return h("div", { class: "dzw-tb-vide" }, o.vide);
   const cols = o.colonnes || (lignes[0] ? Object.keys(lignes[0]).filter((k) => k !== "id").map((k) => ({ champ: k, titre: k })) : []);
   const numeriques = new Set(cols.filter((c) => ["nombre", "euro", "pourcent", "minutes"].includes(c.format)).map((c) => c.champ));
+  /* une colonne ne se clique que si la source sait trier par elle ; la flèche n'est que sur la première colonne de ce champ */
+  const colTri = cols.findIndex((c) => !c.bouton && c.champ === d.tri);
   const table = h("table", { class: "dzw-tb-table" },
-    h("thead", {}, h("tr", {}, o.selection ? h("th", { class: "dzw-tb-case" }, caseTout(lignes, o, etat)) : null, cols.map((c) => h("th", {
-      "data-tri": c.tri === false || c.bouton ? null : c.champ, class: d.tri === c.champ ? "on" : null, scope: "col",
-      onclick: c.tri === false || c.bouton ? null : () => { etat.tri = c.champ; etat.sens = d.tri === c.champ && d.sens === "desc" ? "asc" : "desc"; etat.page = 1; etat.relire("force"); },
-    }, c.bouton ? c.titre || "" : c.titre ?? c.champ, !c.bouton && d.tri === c.champ ? (d.sens === "asc" ? " ▲" : " ▼") : "")))),
+    h("thead", {}, h("tr", {}, o.selection ? h("th", { class: "dzw-tb-case" }, caseTout(lignes, o, etat)) : null, cols.map((c, i) => {
+      const triable = c.tri !== false && !c.bouton && (!Array.isArray(d.tris) || d.tris.includes(c.champ)), on = i === colTri;
+      const trier = triable ? () => { etat.tri = c.champ; etat.sens = d.tri === c.champ && d.sens === "desc" ? "asc" : "desc"; etat.page = 1; etat.relire("force"); } : null;
+      return h("th", { "data-tri": triable ? c.champ : null, class: on ? "on" : null, scope: "col", "aria-sort": on ? (d.sens === "asc" ? "ascending" : "descending") : null, tabindex: triable ? 0 : null,
+        onclick: trier, onkeydown: trier ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); trier(); } } : null,
+      }, c.bouton ? c.titre || "" : c.titre ?? c.champ, on ? (d.sens === "asc" ? " ▲" : " ▼") : "");
+    }))),
     h("tbody", {}, lignes.length ? lignes.flatMap((l, i) => {
       const href = o.lien ? lienDe(o.lien, l) : null;
       /* groupes repliables (ex. par agence) : une ligne d'en-tête quand la valeur change */
@@ -800,7 +831,7 @@ const vueListe = (el, d, o, etat) => {
       if (o.grouper && etat.fermes.has(g)) return entete ? [entete] : [];
       const tr = h("tr", { class: o.attention && vrai(o.attention, l) ? "att" : null, "data-href": href, tabindex: href ? 0 : null, onclick: href ? () => (location.href = href) : null, onkeydown: href ? (e) => { if (e.key === "Enter") location.href = href; } : null },
         o.selection ? h("td", { class: "dzw-tb-case", onclick: (e) => e.stopPropagation() }, caseLigne(l, o, etat)) : null,
-        cols.map((c) => h("td", { class: numeriques.has(c.champ) ? "num" : c.nowrap || c.format === "depuis" || c.format === "dateheure" ? "nw" : null, style: c.largeur ? { minWidth: c.largeur } : null, "data-titre": c.titre || c.champ }, cellule(l[c.champ], c, o, l))));
+        cols.map((c) => { const dedans = cellule(l[c.champ], c, o, l); return h("td", { class: numeriques.has(c.champ) ? "num" : c.nowrap || c.format === "depuis" || c.format === "dateheure" || estTel(l[c.champ]) ? "nw" : null, style: c.largeur ? { minWidth: c.largeur } : phrase(dedans) ? { minWidth: "260px" } : null, "data-titre": c.titre || c.champ }, dedans); }));
       return entete ? [entete, tr] : [tr];
     }) : h("tr", {}, h("td", { colspan: (cols.length || 1) + (o.selection ? 1 : 0), class: "dzw-tb-vide" }, o.vide || "Aucun résultat avec ces filtres."))));
   /* tout ouvrir / tout fermer quand la liste est groupée */
@@ -848,13 +879,16 @@ const vueDocument = (el, d, o) => {
     const html = l[o.champHtml] ? String(l[o.champHtml]) : `<pre style="white-space:pre-wrap;font:14px/1.5 system-ui">${String(l[o.champTexte] || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</pre>`;
     const fr = h("iframe", { sandbox: "", title: o.titre || "Document", class: "dzw-tb-doc" });
     fr.srcdoc = `<!doctype html><meta charset="utf-8"><base target="_blank"><meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; form-action 'none'"><style>body{margin:0;padding:12px;font:14px/1.5 system-ui}img{max-width:100%;height:auto}</style>${html}`;
-    const fermer = () => { fond.remove(); document.removeEventListener("keydown", esc); };
+    const origine = document.activeElement;
+    const fermer = () => { fond.remove(); document.removeEventListener("keydown", esc); document.documentElement.classList.remove("dzw-tb-fige"); if (origine && origine.isConnected) origine.focus(); };
     const esc = (e) => { if (e.key === "Escape") fermer(); };
     const fond = h("div", { class: "dzw-tb-modale", onclick: (e) => { if (e.target === fond) fermer(); } },
       h("div", { class: "boite", role: "dialog", "aria-modal": "true" }, h("div", { class: "tete" }, h("b", {}, o.entete ? modele(o.entete, l, o) : o.titre || "Document"), h("button", { type: "button", onclick: fermer }, "Fermer")),
         (o.entetes || []).length ? h("dl", { class: "dzw-tb-fiche" }, o.entetes.flatMap((c) => [h("dt", {}, c.titre), h("dd", {}, formater(l[c.champ], c.format || null))])) : null, fr));
     document.body.appendChild(fond);
     document.addEventListener("keydown", esc);
+    document.documentElement.classList.add("dzw-tb-fige");
+    fond.querySelector("button").focus();
   };
   return h("button", { type: "button", class: "dzw-tb-bouton", onclick: ouvrir }, o.bouton || "Ouvrir");
 };
@@ -1125,10 +1159,14 @@ register("tableau", (el) => {
       if (etat.page) p.page = etat.page; else if (url.page) etat.page = +url.page;
       if (etat.tri) { p.tri = etat.tri; p.sens = etat.sens; }
     }
-    el.classList.add("charge");
+    /* relecture toute seule : le bloc garde son apparence ; il ne pâlit que pour une demande de la personne */
+    if (defiler !== "actualisation") el.classList.add("charge");
+    etat.lit = true;
     try {
       const [d] = await Promise.all([charger(o.source, defiler === "actualisation" ? {...p,_dz_frais:"1"} : p), avecLibelles()]);
       if (n !== etat.n) return;
+      if (defiler === "actualisation" && occupe()) { etat.enRetard = true; return; }
+      etat.refuse = false;
       etat.params = p; etat.total = d.total || 0;
       if (d.par_page) el.dataset.dzPageSize = String(d.par_page);
       const v = vueDe();
@@ -1149,30 +1187,38 @@ register("tableau", (el) => {
       corps.replaceChildren(vue(el, d, o, etat));
       etat.vu = { v, d, largeur: el.clientWidth };
       if (titre && /\{(par|dernier)\}/.test(o.titre)) titre.querySelector("span").firstChild.textContent = titreDe(o.titre, d.par);
-      if (titre && d.type === "liste" && ["liste", "grille"].includes(v) && (d.total || 0) !== 1) titre.querySelector("small").textContent = `${NF0.format(d.total || 0)}`;
+      if (titre && d.type === "liste" && ["liste", "grille"].includes(v)) titre.querySelector("small").textContent = v === "grille" && d.total === 1 ? "" : NF0.format(d.total || 0);
       if (defiler === true) el.scrollIntoView({ block: "start", behavior: "smooth" });
     } catch (e) {
       if (n !== etat.n) return;
       /* bloc réservé à un rôle supérieur : on le retire au lieu d'afficher une erreur */
-      if (o.masquerRefus && /refus/.test(e.message)) { el.hidden = true; return; }
+      etat.refuse = /refus/.test(e.message);
+      if (o.masquerRefus && etat.refuse) { el.hidden = true; return; }
       etat.dernier = null;
       corps.replaceChildren(h("div", { class: "dzw-tb-err" }, `Lecture impossible : ${e.message}`));
-    } finally { if (n === etat.n) el.classList.remove("charge"); }
+    } finally { if (n === etat.n) { etat.lit = false; el.classList.remove("charge"); } }
   };
   window.addEventListener("dz:filtres", () => { etat.page = 0; etat.relire("force"); });
+  /* la personne appuie, saisit ou sélectionne du texte dans le bloc : on attend qu'elle ait fini */
+  const occupe = () => {
+    if (appui) return true;
+    if (el.contains(document.activeElement) && document.activeElement.matches("input,select,textarea,[contenteditable]")) return true;
+    const selection = window.getSelection();
+    return !!selection && !selection.isCollapsed && el.contains(selection.anchorNode);
+  };
   const automatique = () => {
-    if(document.hidden || !el.isConnected || el.classList.contains("charge")) return;
-    // Aucun rafraîchissement pendant une saisie ou une sélection dans le bloc.
-    if(el.contains(document.activeElement) && document.activeElement.matches("input,select,textarea,[contenteditable]")) return;
-    const selection=window.getSelection();
-    if(selection && !selection.isCollapsed && el.contains(selection.anchorNode)) return;
+    if (document.hidden || !el.isConnected || etat.lit || etat.refuse) return;
+    if (occupe()) { etat.enRetard = true; return; }
+    etat.enRetard = false;
     etat.relire("actualisation");
   };
+  const rattraper = () => { if (etat.enRetard) automatique(); };
   window.addEventListener("dz:rafraichir", automatique);
   /* actualisation périodique : onglet visible seulement, jamais deux lectures en même temps */
   if (o.rafraichir >= 10) setInterval(automatique, o.rafraichir * 1000);
   document.addEventListener("visibilitychange", () => { if (o.rafraichir >= 10) automatique(); });
-  el.addEventListener("focusout",()=>setTimeout(automatique,0));
+  window.addEventListener("dz:relache", rattraper);
+  el.addEventListener("focusout", () => setTimeout(rattraper, 0));
   /* une courbe dessinée dans un onglet caché (largeur 0) est redessinée à sa vraie largeur quand elle
      apparaît ou que le bloc change de taille, sans relire la source */
   if (typeof ResizeObserver === "function") new ResizeObserver(() => {

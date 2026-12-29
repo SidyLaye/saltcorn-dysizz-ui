@@ -3,6 +3,7 @@
 const { pub } = require("./core");
 const { EMBED } = require("./assets");
 const { FONTS, FONT_AUTO, MONO, PRESETS, cfgOf } = require("./settings");
+const ecrans = require("./ecrans");
 
 /* ---------------- ce qui est injecté dans chaque page ---------------- */
 const fontUrl = (fams) => `https://fonts.googleapis.com/css2?${[...new Set(fams)].map((g) => "family=" + g).join("&")}&display=swap`;
@@ -43,6 +44,13 @@ const headers = (rawCfg) => {
   /* sans marque : nom et logo du site retirés du menu (en haut comme sur le côté) */
   const marque = c.nav_marque ? "" : "\n.navbar-brand{display:none!important}";
   out.push({ style: `:root:root{${vars.join(";")}}` + marque + (c.classes_css ? "\n" + c.classes_css : "") + (c.custom_css ? "\n" + c.custom_css : "") });
+  /* présentation des applications : la page réellement affichée est dite par le serveur (« / » montre la page
+     d'accueil du rôle ; un écran sans plan réglé et les pages de compte gardent les mêmes couleurs) */
+  if (c.application_ui) {
+    for (const nom of Object.keys(c.application_ui.pages))
+      out.push({ headerTag: `<script>window.__dzAccueil=${JSON.stringify(nom)}</script>`, only_if: (req) => /^\/(\?|$)/.test(String(req.originalUrl || "")) && ecrans.pageDe(req) === nom });
+    for (const g of ["ecran", "compte"]) out.push({ headerTag: `<script>window.__dzGenre="${g}"</script>`, only_if: (req) => ecrans.genre(req) === g });
+  }
   /* script de tête : pose les attributs avant l'affichage (pas de flash) */
   const flags = {
     preset: c.preset,
@@ -73,7 +81,9 @@ const headers = (rawCfg) => {
       "h.setAttribute('data-dz-motion',b?'off':f.motion);if(f.cursor)h.setAttribute('data-dz-cursor','on');if(f.top)h.setAttribute('data-dz-totop','on');" +
       "if(f.tr!=='none')h.setAttribute('data-dz-tr',f.tr);if(f.snap!=='off')h.setAttribute('data-dz-snap',f.snap);if(f.smooth!=='off')h.setAttribute('data-dz-smooth',f.smooth);if(!f.morph)h.setAttribute('data-dz-bgmorph','off');" +
       "if(f.remember){try{var t=localStorage.getItem('dz-theme');if(t==='auto')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t==='dark'||t==='light')h.setAttribute('data-bs-theme',t);}catch(e){}}" +
-      "var p=decodeURIComponent(location.pathname.split('/page/')[1]||'').replace(/\\/$/,'');if(!b&&f.app&&Object.prototype.hasOwnProperty.call(f.app.pages,p)){h.classList.add('dz-app-ui');window.__dzApplication=f.app.pages[p];}" +
+      "var p=window.__dzAccueil||decodeURIComponent(location.pathname.split('/page/')[1]||'').replace(/\\/$/,'');" +
+      "if(!b&&f.app){if(Object.prototype.hasOwnProperty.call(f.app.pages,p)){h.classList.add('dz-app-ui');window.__dzApplication=f.app.pages[p];}" +
+      "else if(window.__dzGenre){h.classList.add('dz-app-ui','dz-app-'+window.__dzGenre);if(window.__dzGenre==='ecran')window.__dzApplication={commun:true,title:'',layout:'standard',charts:false,inline_sources:[],sections:[]};}}" +
       "window.__dzFam={map:f.fam,url:f.famUrl,w:f.wUrl};window.__dzNav={niveaux:f.niveaux};h.classList.add('dz-js');setTimeout(function(){if(!window.DZ)h.classList.remove('dz-js');},3000);" +
       "})(" + JSON.stringify(flags).replace(/</g, "\\u003c") + ");</script>",
   });

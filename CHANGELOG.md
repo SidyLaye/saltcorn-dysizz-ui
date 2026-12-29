@@ -2,6 +2,27 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## 3.16.0
+
+### Ajouté
+- Présentation « application » : tous les écrans faits avec les blocs dysizz ont la même apparence, même sans réglage de page (la disposition d'origine est gardée). Mes réglages et Notifications suivent aussi, en français.
+- Sources de données : `parents` accepte `liste: true` (« 3, 1 » devient les noms ; « n° X » si la fiche manque).
+- Bloc « fiche » : réglages `requis` et `emails` (champs à remplir, adresses vérifiées avant l'envoi).
+- Après la connexion, l'adresse demandée est gardée seulement si la personne peut l'ouvrir ; sinon, son accueil.
+
+### Corrigé
+- Un clic fait pendant l'actualisation d'un bloc n'est plus perdu.
+- Après un enregistrement, les listes sont relues tout de suite, sans la réserve de quelques secondes.
+- « Enregistrement… » s'affiche pendant l'envoi d'une fiche et un double clic n'envoie qu'une fois. « Annuler » marche aussi dans un onglet neuf.
+- Le nombre de lignes d'une liste suit le filtre, même quand il ne reste qu'une ligne.
+- L'aide « i » d'un chiffre n'applique plus son filtre. Seules les colonnes triables se cliquent.
+- Une fenêtre s'ouvre devant le menu. Un bloc refusé n'est plus redemandé en boucle.
+- Téléphones écrits en entier, jours travaillés en toutes lettres, valeurs rangées par nom affichées sans accolades.
+- Les onglets d'une page ne bougent plus quand un onglet n'a pas de chiffres ; chaque filtre reste au-dessus de sa liste.
+- Un texte long garde une colonne lisible au lieu d'étirer la ligne. Un prix reste sur une ligne.
+- Téléphone : logo entier, bouton du menu visible (clair et sombre), montants dans leur carte, outils de tableau sur deux lignes, fiches plus courtes.
+- Page réservée à l'administrateur : connexion si la session est finie, sinon une page avec un lien vers l'accueil, au lieu d'une ligne de texte seule.
+
 ## 3.15.9
 
 ### Ajouté

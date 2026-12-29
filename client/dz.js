@@ -1031,8 +1031,61 @@
       .catch(function () { /* pas bloquant */ });
   }
 
+  /* connexion : l'adresse demandée avant de se connecter passe par /dysizz/suite, qui vérifie que la personne peut
+     l'ouvrir ; sinon elle arrive sur son accueil, sans « Doit être administrateur » */
+  function suiteConnexion() {
+    if (!/^\/auth\/login\/?$/.test(location.pathname)) return;
+    $all('form input[name="dest"]').forEach(function (i) {
+      var vers = i.value;
+      try { vers = decodeURIComponent(vers); } catch (e) { /* déjà en clair */ }
+      if (vers.charAt(0) === "/" && vers.indexOf("/dysizz/suite") !== 0) i.value = encodeURIComponent("/dysizz/suite?vers=" + encodeURIComponent(vers));
+    });
+  }
+  /* réglages personnels d'un module : le fil d'Ariane de Saltcorn mène à des pages d'administration, on revient à « Mes réglages » */
+  function filReglages() {
+    if (!/^\/plugins\/user_configure\//.test(location.pathname)) return;
+    $all(".breadcrumb a").forEach(function (a) {
+      var h = a.getAttribute("href");
+      if (h === "/settings") { a.setAttribute("href", "/auth/settings"); a.textContent = "Mes réglages"; }
+      else if (h === "/plugins") { var li = a.closest("li") || a; li.parentNode.removeChild(li); }
+    });
+  }
+  /* titres des messages de Saltcorn, écrits en anglais dans son code */
+  var MESSAGES = { success: "C’est fait", error: "Erreur", danger: "Erreur", warning: "Attention", info: "Information" };
+  function titresMessages(zone) {
+    var l = $all(".toast-header strong", zone);
+    l.forEach(function (t) { var fr = MESSAGES[t.textContent.trim()]; if (fr) t.textContent = fr; });
+  }
+
+  /* menu du compte : Saltcorn remplace son nom par « User (2) » dès qu'une notification attend ; on garde le nom du menu */
+  function compteurNotifications() {
+    var liens = $all(".user-nav-section, .user-nav-section-with-span");
+    if (!liens.length) return;
+    liens.forEach(function (l) { l.dzNom = l.textContent.trim().replace(/^User( \(\d+\))?$/, "Mon compte"); });
+    var avant = window.update_theme_notification_count;
+    window.update_theme_notification_count = function (n) {
+      liens.forEach(function (l) {
+        var t = l.querySelector("span") || l, i = t.lastChild;
+        if (i && i.nodeType === 3 && l.dzNom) i.nodeValue = l.dzNom + " (" + n + ")";
+      });
+      if (typeof avant === "function") avant(n);
+    };
+  }
+  /* page des notifications : mots laissés en anglais par Saltcorn */
+  function pageNotifications() {
+    if (!/^\/notifications\/?$/.test(location.pathname)) return;
+    var UNITES = { second: "s", minute: "min", hour: "h", day: "j", week: "sem.", month: "mois", year: "an" };
+    $all("#page-inner-content *, main *").forEach(function (e) {
+      if (e.children.length || !e.firstChild) return;
+      var t = e.textContent.trim(), m = /^(an?|a few|\d+) (second|minute|hour|day|week|month|year)s? ago$/.exec(t);
+      if (t === "Link") e.textContent = "Ouvrir";
+      else if (m) e.textContent = m[1] === "a few" ? "à l’instant" : "il y a " + (/^\d+$/.test(m[1]) ? m[1] : "1") + " " + UNITES[m[2]];
+    });
+  }
+
   function start() {
     try { navActif(); navNiveaux(); } catch (e) { if (window.console) console.warn("[dysizz-ui] menu", e); }
+    try { suiteConnexion(); filReglages(); compteurNotifications(); pageNotifications(); titresMessages(doc); } catch (e) { if (window.console) console.warn("[dysizz-ui] messages", e); }
     window.addEventListener("dz:filtres", function () { try { navActif(); } catch (e) { /* pas bloquant */ } });
     window.addEventListener("popstate", function () { try { navActif(); } catch (e) { /* pas bloquant */ } });
     if (inBuilder) {
@@ -1097,7 +1150,7 @@
         }
         if (pending.length && !timer) timer = setTimeout(function () {
           var batch = pending; pending = []; timer = null;
-          batch.forEach(function (n) { if (doc.body.contains(n)) init(n, false); });
+          batch.forEach(function (n) { if (doc.body.contains(n)) { titresMessages(n); init(n, false); } });
         }, 120);
       });
       mo.observe(doc.body, { childList: true, subtree: true });

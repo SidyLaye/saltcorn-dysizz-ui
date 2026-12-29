@@ -29,11 +29,11 @@ const presentation={enabled:true,pages:{orders:{title:"Orders",sections:[{title:
  await action.run({configuration:{operation:"restaurer"},user});assert.equal(config.application_ui,"");assert.equal(config.custom_css,"existing");
  assert.equal(clean({enabled:true,pages:JSON.parse('{"__proto__":{}}')}),null);
  const h=headers({application_ui:JSON.stringify(presentation)});assert(h.some(x=>x.css?.endsWith("dz-application.css")));assert(h.some(x=>x.script?.endsWith("dz-application.js")));
- assert(h.every(x=>!x.onlyViews&&!x.onlyFieldviews&&!x.only_if),"les fichiers et le plan de présentation sont injectés pour tous les rôles");
+ assert(h.every(x=>!x.onlyViews&&!x.onlyFieldviews)&&h.filter(x=>x.only_if).every(x=>/^<script>window\.__dz(Accueil|Genre)=/.test(x.headerTag)),"les fichiers et le plan de présentation sont injectés pour tous les rôles");
  assert(!headers({}).some(x=>x.css?.endsWith("dz-application.css")),"les autres tenants gardent leur présentation");
  const malicious=headers({application_ui:JSON.stringify({enabled:true,pages:{orders:{title:"</script><script>bad</script>"}}})});
- const init=malicious.find(x=>x.headerTag?.startsWith("<script>"));assert(!init.headerTag.includes("<script>bad"));
- function runAt(path){const classes=new Set(),document={documentElement:{classList:{add:k=>classes.add(k)},setAttribute:()=>{}},createElement:()=>({}),head:{appendChild:()=>{}}};const sandbox={document,location:{pathname:path},window:{},localStorage:{getItem:()=>null},setTimeout:()=>{}};vm.runInNewContext(h.find(x=>x.headerTag?.startsWith("<script>")).headerTag.slice(8,-9),sandbox);return classes;}
+ const init=malicious.find(x=>!x.only_if&&x.headerTag?.startsWith("<script>"));assert(!init.headerTag.includes("<script>bad"));
+ function runAt(path){const classes=new Set(),document={documentElement:{classList:{add:k=>classes.add(k)},setAttribute:()=>{}},createElement:()=>({}),head:{appendChild:()=>{}}};const sandbox={document,location:{pathname:path},window:{},localStorage:{getItem:()=>null},setTimeout:()=>{}};vm.runInNewContext(h.find(x=>!x.only_if&&x.headerTag?.startsWith("<script>")).headerTag.slice(8,-9),sandbox);return classes;}
  assert(runAt("/page/orders").has("dz-app-ui"));assert(!runAt("/page/constructor").has("dz-app-ui"));assert(!runAt("/pageedit/orders").has("dz-app-ui"));
  console.log("Présentation : droits, validation, activation relançable, retour arrière, pages et injection sûre OK");
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{Module._load=orig;});

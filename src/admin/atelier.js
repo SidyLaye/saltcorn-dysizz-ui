@@ -1,6 +1,6 @@
 /* dysizz-ui — atelier de blocs */
 "use strict";
-const { VERSION, pub, isAdmin, esc, post, slug } = require("../core");
+const { VERSION, pub, isAdmin, esc, post, slug, denied } = require("../core");
 const { readPack } = require("../assets");
 
 /* ---------------- Atelier de blocs : créer / modifier / partager ses blocs ----------------
@@ -38,7 +38,7 @@ const blockToHtml = (layout) => {
 };
 
 const atelierPage = async (req, res) => {
-  if (!isAdmin(req)) return res.status(403).send("Réservé aux administrateurs");
+  if (!isAdmin(req)) return denied(res);
   const Library = require("@saltcorn/data/models/library");
   const csrf = req.csrfToken ? req.csrfToken() : "";
   const kit = kitNames();
@@ -68,7 +68,7 @@ const atelierPage = async (req, res) => {
 };
 
 const saveBlock = async (req, res) => {
-  if (!isAdmin(req)) return res.status(403).send("Réservé aux administrateurs");
+  if (!isAdmin(req)) return denied(res);
   const Library = require("@saltcorn/data/models/library");
   const b = post(req);
   const name = String(b.name || "").trim().slice(0, 80);
@@ -86,7 +86,7 @@ const saveBlock = async (req, res) => {
 };
 
 const deleteBlock = async (req, res) => {
-  if (!isAdmin(req)) return res.status(403).send("Réservé aux administrateurs");
+  if (!isAdmin(req)) return denied(res);
   const Library = require("@saltcorn/data/models/library");
   const l = await Library.findOne({ id: +post(req).id });
   if (l && !kitNames().has(l.name)) await l.delete();
@@ -94,7 +94,7 @@ const deleteBlock = async (req, res) => {
 };
 
 const exportBlocks = async (req, res) => {
-  if (!isAdmin(req)) return res.status(403).send("Réservé aux administrateurs");
+  if (!isAdmin(req)) return denied(res);
   const Library = require("@saltcorn/data/models/library");
   const kit = kitNames();
   const all = req.query && req.query.all;
@@ -105,7 +105,7 @@ const exportBlocks = async (req, res) => {
 };
 
 const importBlocks = async (req, res) => {
-  if (!isAdmin(req)) return res.status(403).send("Réservé aux administrateurs");
+  if (!isAdmin(req)) return denied(res);
   const Library = require("@saltcorn/data/models/library");
   const b = post(req);
   let data;

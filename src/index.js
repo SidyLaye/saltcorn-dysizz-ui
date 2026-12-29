@@ -18,6 +18,7 @@ const { santePage, corriger } = require("./admin/sante");
 const donnees = require("./donnees");
 const sources = require("./admin/sources");
 const navigation = require("./navigation");
+const ecrans = require("./ecrans");
 const fiche = require("./fiche");
 const { cfgOf } = require("./settings");
 const maintenance = require("./maintenance");
@@ -59,6 +60,8 @@ module.exports = {
     /* maintenance : état (page de maintenance, bandeau de l'admin) et bascule par l'administrateur */
     { url: "/dysizz/maintenance/etat", method: "get", callback: maintenance.etat },
     { url: "/dysizz/maintenance", method: "post", callback: maintenance.basculer },
+    /* après la connexion : l'adresse demandée si la personne peut l'ouvrir, sinon son accueil */
+    { url: "/dysizz/suite", method: "get", callback: ecrans.suite },
     /* navigation : entrées du menu réservées à l'administrateur (code couleur) */
     { url: "/dysizz/nav-niveaux", method: "get", callback: navigation.niveaux },
     /* bloc « fiche » : description des champs d'une table et valeurs d'une ligne (écriture par l'API Saltcorn) */

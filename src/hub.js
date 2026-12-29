@@ -10,7 +10,7 @@
    live : async (req) => ({ n: 3, text: "3 en erreur" }) (affiché sur la tuile).
    ===================================================================== */
 "use strict";
-const { esc, isAdmin, PLUGIN, VERSION } = require("./core");
+const { esc, isAdmin, denied, PLUGIN, VERSION } = require("./core");
 
 const C = { blue: "#0063b1", sky: "#2d89ef", teal: "#00aba9", green: "#1e7145", lime: "#00a300", orange: "#e3a21a", red: "#b91d47", magenta: "#9f00a7", purple: "#603cba", violet: "#7e3878", slate: "#3a4a5c", brown: "#8a5a2b", pink: "#e3008c" };
 const GROUP_ORDER = ["Mes applis", "Outils Dysizz", "Workflows", "Administration Saltcorn", "Mes pages"];
@@ -179,7 +179,7 @@ const hubPage = async (req, res) => {
 /* « Ouvrir ici à la connexion » : une page Saltcorn « dysizz-accueil » qui renvoie ici,
    choisie comme page d'accueil des administrateurs */
 const setHome = async (req, res) => {
-  if (!isAdmin(req)) return res.status(403).send("Réservé aux administrateurs");
+  if (!isAdmin(req)) return denied(res);
   const Page = require("@saltcorn/data/models/page");
   const { getState } = require("@saltcorn/data/db/state");
   const name = "dysizz-accueil";

@@ -127,8 +127,9 @@ const refus = async (p, code) => { try { await p; } catch (e) { assert.strictEqu
     for (const l of r.lignes) assert.strictEqual(l.n, parJour[l.cle] || 0, `jour ${l.cle}`);
 
     /* ── fenêtre glissante « j » (7, 30, 90 jours, 12 mois) : période précédente de même durée, jours complétés (Sidy, 23/10) ── */
-    r = await lire("resume", { j: "60" });
-    assert.strictEqual(r.valeurs.total, 30, "les 30 demandes sont dans les 60 derniers jours");
+    /* les demandes d'essai ont des dates fixes (à partir du 10/09/2026) : la fenêtre est comptée depuis aujourd'hui, l'essai ne périme pas */
+    r = await lire("resume", { j: String(Math.ceil((Date.now() - Date.UTC(2026, 8, 9)) / 864e5)) });
+    assert.strictEqual(r.valeurs.total, 30, "les 30 demandes sont dans la fenêtre");
     assert.ok(r.precedent && r.precedent.total === 0, "période précédente glissante de même durée");
     /* ── série « auto » : par jour sur un mois ou moins, par semaine au-delà ── */
     src("auto", { table: "lead", type: "serie", groupe: { champ: "cree_le", par: "auto" }, mesures: { n: { fn: "count" } }, filtres: { cree_le: "periode" } });
@@ -177,6 +178,14 @@ const refus = async (p, code) => { try { await p; } catch (e) { assert.strictEqu
     assert.strictEqual(r.valeurs.avant, 30); assert.strictEqual(r.valeurs.futur, 0, "dates relatives résolues à la lecture");
     src("fuite2", { table: "lead", type: "liste", parents: { x: { champ: "id", table: "secret", valeur: "x" } } });
     await refus(lire("fuite2", {}, staff), 403);
+
+    /* ── plusieurs parents dans un champ « 3, 1 » : leurs noms, pas leurs numéros ── */
+    src("noms", { table: "lead", type: "liste", champs: ["statut"], filtres: { ref: { champ: "reference_bien", mode: "egal" } }, parents: { quoi: { champ: "agence", table: "lead_champ", valeur: "valeur", liste: true } } });
+    await pool.query(`update "${SCHEMA}".lead set agence = '3, 1,2' where reference_bien = 'REF0'; update "${SCHEMA}".lead set agence = '99999' where reference_bien = 'REF1'; update "${SCHEMA}".lead set agence = null where reference_bien = 'REF2'`);
+    r = await lire("noms", { ref: "REF0" }); assert.strictEqual(r.lignes[0].quoi, "Nom1, Nom2, Nom3", "les noms, par ordre alphabétique");
+    r = await lire("noms", { ref: "REF1" }); assert.strictEqual(r.lignes[0].quoi, "n° 99999", "un numéro sans fiche reste visible");
+    r = await lire("noms", { ref: "REF2" }); assert.strictEqual(r.lignes[0].quoi, null, "champ vide");
+    await pool.query(`update "${SCHEMA}".lead set agence = 'agence' || ((id + 1) % 2)`);
 
     /* ── bornes numériques (colonne texte comprise), choix prédéfinis, « depuis N jours », préfixe ── */
     await pool.query(`alter table "${SCHEMA}".lead add column surface text; update "${SCHEMA}".lead set surface = (50 + id) || ' m²'`);

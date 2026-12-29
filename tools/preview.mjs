@@ -160,13 +160,15 @@ for (const b of blocks) {
         await p.waitForTimeout(150);
         const el = await p.$("#blk");
         const bb = await el.boundingBox();
-        const out = path.join(outDir, `_${name}.png`);
-        if (bb && bb.height > 1) { await p.setViewportSize({ width: 1280, height: Math.min(Math.ceil(bb.height), 4000) }); await el.screenshot({ path: out }); }
+        const out = path.join(outDir, `_${process.pid}-${name}.png`);
+        const vu = !!(bb && bb.height > 1);
+        if (vu) { await p.setViewportSize({ width: 1280, height: Math.min(Math.ceil(bb.height), 4000) }); await el.screenshot({ path: out }); }
         await p.close();
-        return out;
+        return vu ? out : null; /* bloc vide par conception : pas d'image, et surtout pas celle du bloc précédent */
       };
       const a = await shot(r.layout, "a"), c = await shot(b.layout, "c");
-      try {
+      if (!a || !c) item.diff = a || c ? "visible d'un seul côté" : "0.00%";
+      else try {
         item.diff = execFileSync("python3", ["-c", `
 from PIL import Image, ImageChops
 import sys
@@ -185,6 +187,7 @@ else:
 }
 await browser.close();
 fs.rmSync(tmp, { force: true });
+for (const n of ["a", "c"]) fs.rmSync(path.join(outDir, `_${process.pid}-${n}.png`), { force: true });
 fs.writeFileSync(path.join(outDir, "report.json"), JSON.stringify(report, null, 1));
 
 /* planches contact : une par famille et par variante */
@@ -216,7 +219,7 @@ console.log(`\n${report.length} blocs contrôlés, ${bad.length} à revoir. Plan
 /* Bloquant pour la CI : débordement sur mobile, erreur JS ou bloc invisible, bloc du builder
    de taille différente de sa source, ou écart visuel ≥ 2 %. Les petits écarts de rendu restent
    signalés sans bloquer. --no-fail pour seulement regarder. */
-const bloquants = report.filter((r) => r.overflowMobile || r.errors.length || (r.diff && (/^(taille|\?)/.test(r.diff) || parseFloat(r.diff) >= 2)));
+const bloquants = report.filter((r) => r.overflowMobile || r.errors.length || (r.diff && (/^(taille|visible|\?)/.test(r.diff) || parseFloat(r.diff) >= 2)));
 if (bloquants.length) {
   console.log(`\n${bloquants.length} bloquant(s) :\n` + bloquants.map((r) => `  - ${r.name}`).join("\n"));
   if (!args.includes("--no-fail")) process.exitCode = 1;

@@ -130,3 +130,94 @@ html.dz-app-ui .ux-filter-switch .dzw-tb-periodes{display:flex;gap:4px;flex-wrap
 html.dz-app-ui .ux-filter-switch button{min-height:36px;padding:7px 12px}
 html.dz-app-ui .ux-section-title{margin:18px 0 4px}
 html.dz-app-ui .ux-charts-grid{display:block;columns:2 380px;column-gap:18px}html.dz-app-ui .ux-charts-grid>.dzw-tb:not([hidden]){display:block;break-inside:avoid;margin:0 0 18px;width:100%}html.dz-app-ui .ux-charts-grid:has(>.dzw-tb:only-child){columns:1}
+
+/* 3.16.0 — spacing and layout shared by every screen (configured pages, "commun" screens, forms, account pages) */
+html.dz-app-ui body .dz-app-content.dz-app-commun{max-width:1800px!important;margin:0 auto!important;padding:12px 32px 40px!important}
+html.dz-app-ui body .dz-app-commun>.dz-ecran-grille,html.dz-app-ui body .dz-app-commun .dz-ecran-col{gap:14px}
+html.dz-app-ui body .dz-app-commun>:is(.dz-ecran-grille,.d-inline){display:grid!important;margin:0 0 14px!important}
+html.dz-app-ui body .dz-app-commun>.d-inline{grid-template-columns:minmax(0,1fr)}
+html.dz-app-ui body .dz-app-commun .d-inline:has(>.dzw-tb[hidden]:only-child){display:none!important}
+html.dz-app-ui body .dz-app-commun .dzw-tb[data-vue=titre]{padding:0 0 4px!important}
+/* title on the left, main action on the right, on the same line */
+html.dz-app-ui body .dz-app-commun:has(>p>.dz-ecran-bt){position:relative}
+html.dz-app-ui body .dz-app-commun>p:has(>.dz-ecran-bt){margin:0 0 14px!important}
+html.dz-app-ui body .dz-ecran-bt{margin:0 10px 0 0;border-radius:8px;font-size:13px;min-height:38px;padding:8px 16px}
+html.dz-app-ui body .dz-ecran-bt:hover{filter:brightness(1.08)}
+@media(min-width:601px){html.dz-app-ui body .dz-app-commun>p:has(>.dz-ecran-bt){position:absolute;top:12px;right:32px;margin:0!important}html.dz-app-ui body .dz-app-commun>p>.dz-ecran-bt{margin:0 0 0 10px}}
+html.dz-app-ui body .ux-context-help{margin:0 0 14px}
+html.dz-app-ui body .dz-ecran-titre+.ux-context-help{margin-top:-8px}
+html.dz-app-ui body .ux-context-help[open]>:not(summary){max-width:95ch}
+
+/* a form: one readable column, one frame, its back link above it */
+html.dz-app-ui body .dz-app-commun:has(.dzw-fi):not(:has(.dzw-tb)){max-width:824px!important}
+html.dz-app-ui body .dz-card:has(.dzw-fi){border:0!important;padding:0!important;background:none!important;box-shadow:none!important;border-radius:0!important;backdrop-filter:none!important;overflow:visible!important}
+html.dz-app-ui body .dzw-fi{max-width:760px;border:1px solid var(--line)!important;border-radius:14px!important;background:var(--surface)!important;box-shadow:var(--ux-shadow)!important;color:var(--ink)}
+html.dz-app-ui body .dzw-fi-sw input[type=checkbox]{background:color-mix(in srgb,var(--muted) 55%,transparent)!important;border:0!important}
+html.dz-app-ui body .dzw-fi-sw input[type=checkbox]:checked{background:var(--dz-primary)!important}
+html.dz-app-ui body .dzw-fi-q .aide,html.dz-app-ui body .dzw-fi-membres .aide{color:var(--muted);opacity:1}
+html.dz-app-ui body .dzw-fi-sec{color:var(--muted);opacity:1}
+
+/* filters, tabs and lists never touch each other */
+html.dz-app-ui body .dz-app-content>.dzw-tb[data-vue=filtres]{margin:0 0 14px!important}
+html.dz-app-ui body .dz-app-content>.ux-kpi-row{margin:12px 0 14px}
+html.dz-app-ui body .dz-app-content>.ux-screen-tabs{margin:4px 0 16px}
+html.dz-app-ui body .dz-app-stack{gap:14px}
+html.dz-app-ui body .dzw-tb[data-vue=filtres]:has(.ux-tabs):not([data-vue=titre]):not([data-vue=note]):not(.dz-app-kpi-inline){background:transparent!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:0!important;border-radius:0!important}
+html.dz-app-ui body .ux-filter-panel>fieldset>legend{grid-column:1/-1;float:none;width:100%;margin:0 0 2px}
+html.dz-app-ui body .dzw-tb-puces .raz{border:0!important;padding:4px 6px!important;height:auto!important;text-decoration:underline;text-underline-offset:3px}
+html.dz-app-ui body :is(.ux-top-pager,.dzw-tb-pied) button:disabled{opacity:.4;cursor:default}
+
+/* detail pages: no hole beside a card, the shorter column is filled first */
+html.dz-app-ui body .ux-screen-grid{grid-auto-flow:row dense}
+html.dz-app-ui body .ux-screen-grid:not(.ux-charts-grid)>.dzw-tb[data-vue=fiche]:has(+.dzw-tb[data-vue=document]):first-child{grid-column:1/-1}
+html.dz-app-ui body .dzw-tb-fiche:not(:has(dt)){display:flex!important;flex-wrap:wrap;gap:10px;margin:0}
+html.dz-app-ui body .ux-screen-grid>.dzw-tb[data-vue=fiche]:has(.dzw-tb-fiche):not(:has(dt)){grid-column:1/-1!important}
+html.dz-app-ui body .dzw-tb-fiche .dzw-tb-action{text-decoration:none!important}
+html.dz-app-ui body .ux-screen-grid>.dzw-tb.ux-alone{grid-column:1/-1!important}
+@media(min-width:951px){html.dz-app-ui body .ux-screen-grid>.ux-alone .dzw-tb-fiche:has(dt){grid-template-columns:minmax(110px,170px) minmax(0,1fr) minmax(110px,170px) minmax(0,1fr)!important}}
+/* a table of one to three columns fits its card instead of forcing a sideways scroll */
+html.dz-app-ui body .ux-table-scroll table:not(:has(th:nth-child(4))){min-width:0!important}
+/* charts: each one goes under the shortest column */
+html.dz-app-ui body .ux-charts-grid.ux-mosaic{display:grid;grid-auto-rows:1px;row-gap:0;column-gap:18px;grid-auto-flow:row dense;align-items:start;columns:auto}
+html.dz-app-ui body .ux-charts-grid.ux-mosaic>.dzw-tb{margin:0!important}
+/* a wide table among the charts takes the whole row instead of being cut */
+html.dz-app-ui body .ux-charts-grid>.dzw-tb:has(th:nth-child(7)),html.dz-app-ui body .ux-charts-grid>.dzw-tb.ux-alone{grid-column:1/-1!important}
+@media(max-width:950px){html.dz-app-ui body .ux-charts-grid.ux-mosaic{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){html.dz-app-ui body .dz-app-content.dz-app-commun{padding:12px 14px 32px!important}html.dz-app-ui body .dzw-fi{padding:16px 14px}}
+/* buttons above a list and the selection bar: same scale as the rest of the screen */
+html.dz-app-ui body .dzw-tb-boutons{margin:0 0 8px}
+html.dz-app-ui body .dzw-tb-bouton-lien{font-size:13px;padding:8px 16px;min-height:38px;border-radius:8px}
+html.dz-app-ui body .dzw-tb[data-vue=note]{padding:0!important}
+html.dz-app-ui body .dzw-tb-sel{font-size:13px;background:var(--surface)!important;border-color:var(--line)!important}
+html.dz-app-ui body .dzw-tb-sel b{font-size:13px}
+html.dz-app-ui body .dzw-tb-sel select,html.dz-app-ui body .dzw-tb-sel input:not([type=checkbox]){font-size:13px;min-height:36px;border-radius:8px}
+/* menu: whole logo and name at every width, aligned with the content; dark strokes on the light bar */
+html.dz-app-ui body .navbar-brand:has(img){max-width:none;justify-content:flex-start;gap:4px;padding:3px 10px 3px 4px;margin-right:16px;background:none;white-space:nowrap}
+html.dz-app-ui body .navbar-brand img{margin:0!important;flex:none;border-radius:6px}
+html.dz-app-ui body :is(.navbar,#mainNav)>:is(.container,.container-fluid,.container-xxl){max-width:1800px;padding-left:28px;padding-right:32px}
+html.dz-app-ui body .navbar-toggler{border-color:var(--line);border-radius:10px;padding:6px 10px}
+html.dz-app-ui body .navbar-toggler-icon{filter:none!important}
+html.dz-app-ui:not([data-bs-theme=dark]) body:not([data-bs-theme=dark]) .navbar-toggler-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath stroke='%23183b2d' stroke-linecap='round' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3E%3C/svg%3E")!important}
+@media(max-width:600px){html.dz-app-ui body :is(.navbar,#mainNav)>:is(.container,.container-fluid,.container-xxl){padding-left:10px;padding-right:14px}html.dz-app-ui body .navbar-brand:has(img){margin-right:0}}
+/* a price stays on one line; on a phone the last of an odd number of figures takes the whole row */
+html.dz-app-ui body .dzw-tb-table td.num{white-space:nowrap;overflow-wrap:normal}
+@media(max-width:600px){html.dz-app-ui body .ux-kpi-row>.dzw-tb:last-child:nth-child(odd):not(:first-child){grid-column:1/-1}}
+/* no figures in this tab: no empty band either */
+html.dz-app-ui body .ux-kpi-row:not(:has(>.dzw-tb:not([hidden]))){display:none}
+html.dz-app-ui body .ux-filter-switch .dzw-tb-periodes{width:max-content;max-width:100%}
+/* phone: amounts fit their card, table tools on two rows, each value right under its name */
+@media(max-width:600px){
+html.dz-app-ui body .dzw-tb:not(.dz-app-kpi-inline) .dzw-tb-kpi b{font-size:min(24px,5.3vw)!important;white-space:nowrap;letter-spacing:-.6px}
+html.dz-app-ui body .ux-table-toolbar{gap:6px;flex-wrap:wrap;justify-content:flex-start}
+html.dz-app-ui body .ux-table-toolbar .right{display:contents}
+html.dz-app-ui body .ux-table-toolbar .left{gap:4px}
+html.dz-app-ui body .ux-table-toolbar button{padding:5px 8px}
+html.dz-app-ui body .ux-table-toolbar .ux-top-pager{flex:1 0 100%;justify-content:space-between}
+html.dz-app-ui body .dzw-tb-fiche:has(dt){gap:0!important}
+html.dz-app-ui body .dzw-tb-fiche dt{font-size:12px;line-height:1.4}
+html.dz-app-ui body .dzw-tb-fiche dt~dd{margin:0 0 11px!important}
+}
+/* one typeface everywhere; the cross that removes a notification is a plain icon, large enough to be tapped */
+html.dz-app-ui body :is(p,button,input,select,textarea){font-family:inherit}
+html.dz-app-ui body .btn.btn-link{background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:var(--muted)!important;min-width:34px;min-height:34px}
+html.dz-app-ui body .btn.btn-link:hover{color:var(--ink)!important}

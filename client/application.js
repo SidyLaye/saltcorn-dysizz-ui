@@ -16,9 +16,23 @@
   overlay.onkeydown=e=>{if(e.key==='Escape')finish();if(e.key==='Tab'){const controls=[...panel.querySelectorAll('button,input,a[href],select')].filter(x=>!x.disabled&&!x.hidden),i=controls.indexOf(document.activeElement);if(e.shiftKey&&i===0){e.preventDefault();controls.at(-1).focus();}else if(!e.shiftKey&&i===controls.length-1){e.preventDefault();controls[0].focus();}}};
   return {panel,close};
  }
+ // Charts of different heights: each one goes under the shortest column (CSS columns alone leave one side empty).
+ function mosaic(grid){
+  if(typeof ResizeObserver!=='function')return;
+  const place=()=>{grid.classList.add('ux-mosaic');for(const w of grid.children)w.style.gridRowEnd=w.hidden?'':'span '+Math.max(1,Math.ceil(w.getBoundingClientRect().height+18));};
+  let queued=false;const later=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(grid.offsetParent)place();});};
+  const seen=new ResizeObserver(later);seen.observe(grid);for(const w of grid.children)seen.observe(w);
+ }
  function arrange(){
   const widgets=[...document.querySelectorAll('[data-dz-widget="tableau"],[data-dz-widget="fiche"]')].filter(w=>!w.closest('.dz-builder,.navbar,.modal'));
   if(!widgets.length)return false;
+  // Screens without a configured plan keep their own layout: only the look, the tables and the help texts are shared.
+  if(plan.commun){
+   content=widgets[0].closest('.dz-ecran')||widgets[0].parentElement;content.classList.add('dz-app-content','dz-app-commun');document.body.dataset.dzAppLayout='commun';
+   content.querySelectorAll('.dz-ecran-intro,.dz-ecran-note,:scope>.intro').forEach(t=>{if(!t.querySelector('[data-dz-widget],form,input,button,a'))t.classList.add('page-intro');});
+   content.querySelectorAll('a.dz-ecran-retour').forEach(a=>a.classList.add('ux-back'));
+   return true;
+  }
   let original=widgets[0].parentElement;
   while(original!==document.body&&!widgets.every(w=>original.contains(w)))original=original.parentElement;
   if(original===document.body)original=document.getElementById('page-inner-content')||document.querySelector('main');
@@ -29,6 +43,8 @@
   original.prepend(content);document.body.dataset.dzAppLayout=plan.layout;
   if(back){back.classList.add('ux-back');content.append(back);}
   const head=node('div','ux-screen-head'),kpis=node('div','ux-kpi-row'),filters=[],rest=[];
+  // the page's own tabs stay above the figures: they must not move when a tab has no figures
+  const pageTabs=w=>{if(w.dataset.montrer)return false;try{const c=JSON.parse(w.dataset.champs||'[]');return c.length>0&&c.every(x=>x.type==='boutons');}catch{return false;}};
   const hasTitle=widgets.some(w=>w.dataset.vue==='titre');
   // Section titles travel with the first data widget that follows them; otherwise they would stay below the rearranged screen.
   const sectionTitles=[...original.querySelectorAll('h2,h3,h4,.dz-h2,.dz-h3,.dz-h4')].filter(t=>!t.closest('[data-dz-widget],.dz-ecran-titre')&&!t.parentElement.closest('h2,h3,h4,.dz-h2,.dz-h3,.dz-h4')).map(t=>[t,widgets.find(w=>t.compareDocumentPosition(w)&Node.DOCUMENT_POSITION_FOLLOWING)]).filter(([,w])=>w);
@@ -38,7 +54,7 @@
   for(const w of widgets){
    if(plan.inline_sources.includes(w.dataset.source)){w.classList.add('dz-app-kpi-inline');content.append(w);}
    else if(w.dataset.vue==='titre')head.append(w);
-   else if(w.dataset.vue==='filtres')filters.push(w);
+   else if(w.dataset.vue==='filtres'){if(pageTabs(w))content.append(w);else if(w.dataset.montrer&&!plan.sections.length)rest.push(w);else filters.push(w);}
    else if(w.dataset.vue==='kpi')kpis.append(w);
    else rest.push(w);
   }
@@ -54,7 +70,8 @@
     panel.append(grid);panels.push({tab,panel,grid});tabs.append(tab);content.append(panel);
    });
    rest.filter(w=>!assigned.has(w)).forEach(w=>panels[0].grid.append(w));
-   const activate=(i,focus=false,write=true)=>{panels.forEach((p,j)=>{p.tab.setAttribute('aria-selected',String(i===j));p.tab.tabIndex=i===j?0:-1;p.panel.hidden=i!==j;});if(focus)panels[i].tab.focus();if(write){const u=new URL(location.href);u.searchParams.set('section',String(i));history.replaceState(null,'',u);}};
+   if(plan.charts)panels.forEach(p=>mosaic(p.grid));
+   const activate=(i,focus=false,write=true)=>{panels.forEach((p,j)=>{p.tab.setAttribute('aria-selected',String(i===j));p.tab.tabIndex=i===j?0:-1;p.panel.hidden=i!==j;});if(focus)panels[i].tab.focus();requestAnimationFrame(enhance);if(write){const u=new URL(location.href);u.searchParams.set('section',String(i));history.replaceState(null,'',u);}};
    const current=()=>{const i=Number(new URLSearchParams(location.search).get('section')||0);return Number.isInteger(i)&&i>=0&&i<panels.length?i:0;};
    panels.forEach((p,i)=>{p.tab.onclick=()=>activate(i);p.tab.onkeydown=e=>{const visible=panels.map((p,j)=>p.tab.hidden?null:j).filter(j=>j!=null),at=visible.indexOf(i),keys={ArrowRight:visible[(at+1)%visible.length],ArrowLeft:visible[(at+visible.length-1)%visible.length],Home:visible[0],End:visible.at(-1)};if(keys[e.key]!=null){e.preventDefault();activate(keys[e.key],true);}};});
    activate(current(),false,false);window.addEventListener('popstate',()=>activate(current(),false,false));
@@ -74,6 +91,7 @@
    if(/Cliquez une ligne|Cliquez une personne|Page réservée/.test(intro.textContent))intro.hidden=true;
    else if(intro.textContent.trim())head.append(intro);
   }
+  original.querySelectorAll('.dz-ecran-niveau').forEach(t=>{t.hidden=true;t.style.display='none';});
   for(const child of [...original.children])if(child!==content){child.dataset.dzAppPreserved='1';if(!child.textContent.trim()&&!child.querySelector('a[href],button,form,input,select,textarea,img,iframe'))child.hidden=true;}
   return true;
  }
@@ -102,19 +120,29 @@
   });
   content.querySelectorAll('.dzw-tb[data-vue="kpi"] .dzw-tb-sous').forEach(text=>{if(text.dataset.dzAppConcise)return;text.dataset.dzAppConcise='1';const help=node('details','ux-inline-help'),summary=node('summary','','i');summary.setAttribute('aria-label','Comment est calculé cet indicateur ?');text.before(help);help.append(summary,text);
    // the widget redraws its body on every refresh but keeps its title: replace the previous help instead of adding one more
-   const title=text.closest('.dzw-tb')?.querySelector('h3');if(title){title.querySelectorAll(':scope > .ux-inline-help').forEach(old=>old.remove());title.append(help);}});
+   const title=text.closest('.dzw-tb')?.querySelector('h3');if(title){title.querySelectorAll(':scope > .ux-inline-help').forEach(old=>{help.open=old.open;old.remove();});title.append(help);}
+   // one help at a time
+   help.addEventListener('toggle',()=>{if(help.open)content.querySelectorAll('.ux-inline-help[open]').forEach(d=>{if(d!==help)d.open=false;});});});
   content.querySelectorAll('[data-vue="note"] .dzw-tb-note').forEach(text=>{
    if(text.dataset.dzAppConcise)return;text.dataset.dzAppConcise='1';const value=decode(text.textContent);
    const edits=[[/Recalculé à chaque/,'Les destinataires affichés tiennent compte des remplacements en cours.'],[/Modifier plusieurs personnes/,'Sélectionnez les personnes, puis choisissez « Modifier la sélection ».'],[/Jours : 1 = lundi/,''],[/Exemple : mi-temps/,'Les jours non travaillés utilisent le relais indiqué.'],[/Le relais peut être/,'À la fin du congé, les demandes reviennent automatiquement au titulaire.'],[/Un départ se prépare/,'Indiquez une date de départ et un remplaçant pour programmer le relais.']];
    const edit=edits.find(([pattern])=>pattern.test(value));if(edit){if(!edit[1]){text.hidden=true;return;}text.textContent=edit[1];}
    if(text.textContent.length>170){const d=node('details','ux-context-help'),s=node('summary','','Comment ça fonctionne ?');text.before(d);d.append(s,text);}
   });
-  content.querySelectorAll('.dzw-tb-table th').forEach(th=>{if(decode(th.textContent).trim()==='Jours travaillés'){const i=[...th.parentNode.children].indexOf(th);th.closest('table').querySelectorAll('tbody tr').forEach(tr=>{const cell=tr.children[i];if(cell&&/^\s*[1-7](?:\s*,\s*[1-7])*\s*$/.test(cell.textContent))cell.textContent=cell.textContent.split(',').map(n=>['','Lun','Mar','Mer','Jeu','Ven','Sam','Dim'][+n.trim()]).join(' · ');});}});
+  const days=list=>list.split(',').map(n=>['','Lun','Mar','Mer','Jeu','Ven','Sam','Dim'][+n.trim()]).join(' · ');
+  content.querySelectorAll('.dzw-tb-fiche dd .dzw-tb-l').forEach(l=>{const m=/^(.*\bjours )([1-7](?:\s*,\s*[1-7])*)$/.exec(l.textContent.trim());if(m&&!l.children.length)l.textContent=m[1].replace(/jours $/,'')+days(m[2]);});
+  content.querySelectorAll('.dzw-tb-table th').forEach(th=>{if(decode(th.textContent).trim()==='Jours travaillés'){const i=[...th.parentNode.children].indexOf(th);th.closest('table').querySelectorAll('tbody tr').forEach(tr=>{const cell=tr.children[i];if(cell&&/^\s*[1-7](?:\s*,\s*[1-7])*\s*$/.test(cell.textContent))cell.textContent=days(cell.textContent);});}});
  }
  const pagerClone=pager=>{const copy=pager.cloneNode(true);copy.className='ux-top-pager';copy.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>pager.querySelectorAll('button')[i]?.click());return copy;};
  function enhance(){
   refine();
   content.dzAppPruneTabs?.();
+  // a card left alone in a two-column row takes the whole row
+  content.querySelectorAll('.ux-screen-grid').forEach(grid=>{
+   const cards=[...grid.children].filter(w=>w.matches('.dzw-tb')&&!w.hidden);if(!grid.offsetParent)return;
+   cards.forEach(w=>w.classList.remove('ux-alone'));
+   const partial=cards.filter(w=>!/-1/.test(getComputedStyle(w).gridColumnEnd));if(partial.length===1)partial[0].classList.add('ux-alone');
+  });
   content.querySelectorAll('.dzw-tb-grille').forEach(grid=>{if(grid.dataset.dzAppDone)return;grid.dataset.dzAppDone='1';const pager=grid.parentElement.querySelector('.dzw-tb-pied');if(!pager)return;const top=node('div','ux-grid-pager');top.append(pagerClone(pager));grid.before(top);});
   content.querySelectorAll('.dzw-tb-table').forEach(table=>{
    if(table.dataset.dzAppDone)return;table.dataset.dzAppDone='1';
@@ -129,12 +157,19 @@
    let hidden=[];try{hidden=JSON.parse(store.get(key)||'[]');}catch{}if(!Array.isArray(hidden))hidden=[];
    const columnName=th=>th.textContent.replace(/[▲▼]/g,'').trim();
    const apply=()=>{const live=widget.querySelector('.dzw-tb-table');if(!live)return;const hs=[...live.querySelectorAll('thead th')];live.querySelectorAll('tr').forEach(tr=>[...tr.children].forEach((cell,i)=>cell.hidden=i>0&&hidden.includes(columnName(hs[i]||{textContent:''}))));};apply();
-   const columns=node('button','','Colonnes');columns.type='button';columns.onclick=()=>{const d=dialog('Colonnes du tableau'),choices=node('div','ux-col-choices');d.close.before(choices);headers.forEach((th,i)=>{const label=node('label'),input=node('input');input.type='checkbox';input.checked=i===0||!hidden.includes(columnName(th));input.disabled=i===0;label.append(input,document.createTextNode(' '+(columnName(th)||'Sélection')));choices.append(label);input.onchange=()=>{const name=columnName(th);hidden=input.checked?hidden.filter(x=>x!==name):[...hidden,name];store.set(key,JSON.stringify(hidden));apply();};});};right.append(density,columns);if(pager)right.append(pagerClone(pager));toolbar.append(left,right);wrap.prepend(toolbar);
+   const columns=node('button','','Colonnes');columns.type='button';columns.onclick=()=>{const d=dialog('Colonnes du tableau'),choices=node('div','ux-col-choices');d.close.before(choices);headers.forEach((th,i)=>{const label=node('label'),input=node('input');input.type='checkbox';input.checked=i===0||!hidden.includes(columnName(th));input.disabled=i===0;label.append(input,document.createTextNode(' '+(columnName(th)||'Sélection')));choices.append(label);input.onchange=()=>{const name=columnName(th);hidden=input.checked?hidden.filter(x=>x!==name):[...hidden,name];store.set(key,JSON.stringify(hidden));apply();};});};const pages=!!pager?.querySelector('button'),rows=table.querySelectorAll('tbody tr').length;
+   // the tools appear when they help: a table of a few lines has nothing to compact, and one page nothing to turn
+   const groups=wrap.querySelector('.dzw-tb-bascule-groupes');if(groups){right.append(...groups.children);groups.remove();}
+   if(rows>10||pages||hidden.length||document.body.classList.contains('compact'))right.append(density,columns);if(pager)right.append(pagerClone(pager));
+   if(rows>=25||pages)toolbar.append(left);if(right.children.length){toolbar.append(right);wrap.prepend(toolbar);}
   });
  }
  function start(){
   if(!arrange())return;
   if(store.get('dz-app-density')==='compact')document.body.classList.add('compact');
+  // a help bubble closes with a click elsewhere or Escape
+  document.addEventListener('pointerdown',e=>content.querySelectorAll('.ux-inline-help[open]').forEach(d=>{if(!d.contains(e.target))d.open=false;}));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')content.querySelectorAll('.ux-inline-help[open]').forEach(d=>{d.open=false;});});
   let queued=false;
   const observer=new MutationObserver(records=>{if(queued||!records.some(r=>r.type==='childList'||r.target.matches('[data-dz-widget]')))return;queued=true;requestAnimationFrame(()=>{queued=false;enhance();});});observer.observe(content,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});enhance();
  }
