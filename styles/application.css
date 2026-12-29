@@ -221,3 +221,14 @@ html.dz-app-ui body .dzw-tb-fiche dt~dd{margin:0 0 11px!important}
 html.dz-app-ui body :is(p,button,input,select,textarea){font-family:inherit}
 html.dz-app-ui body .btn.btn-link{background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:var(--muted)!important;min-width:34px;min-height:34px}
 html.dz-app-ui body .btn.btn-link:hover{color:var(--ink)!important}
+/* Espace (src/espace.js) : les onglets de la personne puis son nom, à part ; un seul onglet : le nom seul */
+html.dz-app-ui body.dz-espace .navbar .nav-link.dz-espace-nom{color:var(--ink)!important;opacity:1;cursor:default}
+html.dz-app-ui body.dz-espace .navbar .nav-link:is(.dz-espace-onglet,.dz-espace-nom){border-radius:0}
+html.dz-app-ui body.dz-espace .navbar .active>.nav-link.dz-espace-onglet{color:var(--green)!important;font-weight:700;box-shadow:inset 0 -3px var(--dz-primary)}
+html.dz-app-ui body.dz-espace-menu .navbar .nav-link.dz-espace-nom{color:var(--muted)!important;font-weight:400;border-top:1px solid var(--line);margin-top:6px;padding-top:12px!important}
+@media(min-width:768px){html.dz-app-ui body.dz-espace-menu .navbar .nav-link.dz-espace-nom{border-top:0;border-left:1px solid var(--line);margin:0 0 0 10px;padding-top:8px!important;padding-left:22px!important}}
+html.dz-app-ui body.dz-espace:not(.dz-espace-menu) .navbar-toggler{display:none}
+/* une demande : la personne et son suivi à gauche, le bien à droite */
+@media(min-width:951px){html.dz-app-ui body.dz-espace .ux-screen-grid:has(>[data-vue=grille]):has(>[data-vue=fiche]){grid-template-rows:auto 1fr}
+html.dz-app-ui body.dz-espace[data-dz-app-layout=standard] .ux-screen-grid>.dzw-tb[data-vue=grille]{grid-column:2;grid-row:1/span 2}}
+html.dz-app-ui body.dz-espace .dzw-tb-filtres .dzw-tb-choix{font-size:13px;height:38px;max-width:none;min-width:0}

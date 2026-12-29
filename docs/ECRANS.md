@@ -54,7 +54,10 @@ Il lit une source de données (`/dysizz-ui/sources`). Vues :
   lignes dans une fenêtre en tableau (recherche, tri par en-tête, pages de 20) sans allonger la page ; `tout-colonnes`
   ajoute des colonnes à cette fenêtre ;
 - `filtres` : `recherche: true` sur une liste de choix longue (recherche, 10 choix affichés au plus) ;
+- `filtres` : à partir de cinq filtres, une partie est rangée sous « Tous les filtres » ; `premier: true` garde un filtre
+  visible (quatre au plus) ;
 - `liste` : groupée et repliable avec `grouper` / `replie` ;
+- `grille` : `lien_si` dans la tuile (nom d'un champ) : la tuile ne s'ouvre que si ce champ est rempli ;
 - `fiche`, `grille`, `titre`, `note` ;
 - `filtres` : les filtres et les onglets `boutons` vivent dans l'adresse.
 
@@ -137,3 +140,48 @@ Pages anciennes :
   l'éditeur (ajouter un logo, un texte).
 - Saltcorn 1.6.2 n'envoie pas la page de maintenance sur une adresse `/view/…` (le navigateur attend sans fin) :
   la vue « DZ Maintenance » l'envoie elle-même (code 503).
+
+## 9. Espace : ouvrir des écrans depuis un autre outil, limités à la personne
+
+Un autre outil de la maison (tableau de pilotage…) ouvre des écrans de l'application à une personne qui n'a pas de compte Saltcorn. Elle voit
+seulement ce qui la concerne : les lignes, mais aussi les choix des filtres, les totaux, les colonnes et les blocs. Rien ne lui dit qu'il existe
+autre chose. Lecture seule.
+
+**Parcours.** L'autre outil appelle `GET /dzf/liaison/entree` (dysizz-flow, jeton exigé) avec le périmètre (`tout=1`, ou `agences=1,2` et / ou
+`negos=3`), le `profil` et le `nom`. Il reçoit une adresse valable une minute et y envoie le navigateur. La personne reçoit un accès d'une heure
+(cookie signé, propre au tenant, limité à `/dysizz/espace`). Ensuite, la page repasse par `retour` avec `vers` (la page) et `q` (les filtres) :
+l'autre outil redonne une adresse si la personne y est encore connectée, en ajoutant `&vers=…&q=…` tels quels.
+
+**Réglage** (réglages du plugin → « Espace ouvert depuis un autre outil », JSON) :
+
+| Clé | Rôle |
+|---|---|
+| `enabled`, `accueil`, `retour` | `true` pour ouvrir l'espace ; nom de la première page ; adresse complète de l'autre outil. |
+| `menu` | Les onglets du haut : `[{ "page": "biens", "texte": "Portefeuille", "pour": ["agence"] }]`. Un seul onglet possible : pas de menu. |
+| `libelles` | Noms à la place des codes, partagés par plusieurs blocs : un bloc les prend avec `"libelles": true`. |
+| `tables` | Comment limiter chaque table lue : `par` (nom du périmètre → champ), `si` (condition toujours ajoutée), ou `via` + `champ` + `valeur` pour une table liée à une table déjà limitée. **Une table absente est refusée.** |
+| `sources` | Comme les sources de données (§ 3), sans `enfants` ni `parents`. |
+| `pages` | `titre`, `blocs` (réglages du bloc « tableau »), `sections` (onglets), `revenir` (lien vers une autre page), `exige` (`source`, `param` : la page d'une ligne ; hors périmètre, elle répond « Page introuvable » ; avec `seul` : sans numéro, la page s'ouvre sur l'unique ligne de la personne, ex. sa propre agence), `layout` (`standard`, ou `property` : photo à gauche, fiches à droite). |
+| `pour` | Liste de profils, sur un bloc, une colonne, un filtre, un champ, une source, une page : les autres profils ne le reçoivent pas. |
+
+Une page existe seulement si toutes les tables lues par ses sources savent se limiter au périmètre de la personne. Sinon : « Page introuvable »,
+et pas d'onglet. Ex. une personne limitée à deux négociateurs n'a pas d'onglet « Agence » si la table des agences n'a pas de champ pour eux.
+
+Deux réglages de source servent surtout ici, parce qu'ils sont recalculés dans le périmètre (ils marchent aussi au § 3) :
+
+- `comptes`, sur une liste : `"comptes": { "nb_demandes": { "table": "demandes", "ref": "bien_id", "cle": "id" } }` ajoute à chaque ligne le nombre
+  de lignes liées (`"fn": "sum", "champ": "prix"` pour une somme, `si` pour une condition). Aucune ligne liée : 0. Se trie comme un champ.
+- filtre `existe` : `{ "mode": "existe", "champ": "id", "table": "demandes", "valeur": "bien_id" }` ; `?x=1` garde les lignes qui ont une ligne liée,
+  `?x=0` celles qui n'en ont pas.
+
+Exemple :
+
+```json
+{ "enabled": true, "accueil": "demandes", "retour": "https://pilotage.exemple.fr/demandes",
+  "tables": { "demandes": { "par": { "agences": "agence_id", "negos": "nego_id" }, "si": { "envoye": true } } },
+  "sources": { "demandes": { "table": "demandes", "type": "liste", "champs": ["id", "nom", { "champ": "nego_nom", "pour": ["agence"] }], "tri": "id" } },
+  "pages": { "demandes": { "titre": "Demandes", "blocs": [ { "vue": "liste", "source": "demandes",
+    "colonnes": [ { "champ": "nom", "titre": "Nom" }, { "champ": "nego_nom", "titre": "Négociateur", "pour": ["agence"] } ] } ] } } }
+```
+
+Il faut une clé de session réglée sur le serveur (`SALTCORN_SESSION_SECRET`) : sans elle, l'espace refuse de s'ouvrir. Essai : `node tests/espace.test.cjs`.

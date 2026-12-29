@@ -492,6 +492,38 @@ try {
     assert.ok(await p.evaluate(() => { const b = document.querySelector(".dzw-tb-fen .boite").getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; }), "fenêtre dans l'écran à 390 px");
     assert.deepStrictEqual(errs, []); await p.close(); srv.close(); ok.push("barres « tout »");
   }
+  /* ---------- listes longues dans un filtre, titres des colonnes de nombres, tuile sans lien ---------- */
+  {
+    const http = await import("node:http");
+    const noms = Array.from({ length: 386 }, (_, i) => ({ id: i + 1, num: 7000 + i, nom: `Nom ${String(i + 1).padStart(3, "0")}` })), appels = [];
+    const srv = http.createServer((req, res) => {
+      const u = new URL(req.url, "http://x");
+      if (req.url.startsWith("/build/")) { const f = path.join(ROOT, req.url.split("?")[0]); res.writeHead(200, { "Content-Type": f.endsWith(".css") ? "text/css" : "text/javascript" }); return res.end(fs.readFileSync(f)); }
+      if (u.pathname.startsWith("/dysizz/donnees/")) {
+        const nom = u.pathname.split("/").pop(), q = Object.fromEntries(u.searchParams), n = +q.par_page || 50, pg = +q.page || 1;
+        appels.push(nom + "?" + pg);
+        const d = nom === "noms" ? { type: "liste", total: noms.length, page: pg, par_page: n, lignes: noms.slice((pg - 1) * n, pg * n) } : { type: "liste", total: 2, page: 1, par_page: 50, lignes: [{ id: 1, ville: "Dax", prix: 1000, vue: 1 }, { id: 2, ville: "Pau", prix: 2000, vue: 0 }] };
+        res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(d));
+      }
+      res.writeHead(200, { "Content-Type": "text/html" });
+      res.end(page(`<div data-dz-widget="tableau" data-vue="filtres" data-champs='[{"param":"ne","titre":"Négociateur","source":"noms","cle":"num","champ":"nom"},{"param":"court","titre":"Dix premiers","source":"noms","cle":"num","champ":"nom","params":"par_page=10"}]'></div>
+<div id="biens" data-dz-widget="tableau" data-source="biens" data-vue="liste" data-colonnes='[{"champ":"ville","titre":"Commune"},{"champ":"prix","titre":"Prix","format":"euro"}]'></div>
+<div id="tuiles" data-dz-widget="tableau" data-source="biens" data-vue="grille" data-lien="/bien?id={id}" data-tuile='{"titre":"{ville}","lien_si":{"champ":"vue","gt":0}}'></div>`).replaceAll(`${ROOT_URL}/build/`, "/build/"));
+    });
+    await new Promise((r) => srv.listen(0, r));
+    const p = await browser.newPage(), errs = [];
+    p.on("pageerror", (e) => errs.push(e.message));
+    await p.goto(`http://127.0.0.1:${srv.address().port}/?ne=7385`);
+    await p.waitForSelector("#tuiles .dzw-tb-tuile"); await p.waitForTimeout(300);
+    assert.strictEqual(await p.locator("select >> nth=0 >> option").count(), 387, "les 386 noms sont proposés, pas seulement les 200 premiers");
+    assert.ok((await p.innerText(".dzw-tb-puces")).includes("Nom 386"), "un nom au-delà du 200e s'affiche en clair");
+    assert.strictEqual(await p.locator("select >> nth=1 >> option").count(), 11, "une liste limitée exprès le reste");
+    assert.deepStrictEqual(appels.filter((x) => x.startsWith("noms")).sort(), ["noms?1", "noms?1", "noms?2"]);
+    const align = (n) => p.locator(n).evaluate((e) => getComputedStyle(e).textAlign);
+    assert.strictEqual(await align("#biens th >> nth=1"), "right", "titre au-dessus de ses montants"); assert.notStrictEqual(await align("#biens th >> nth=0"), "right");
+    assert.deepStrictEqual(await p.locator("#tuiles .dzw-tb-tuile").evaluateAll((l) => l.map((e) => e.getAttribute("href"))), ["/bien?id=1", null], "tuile sans page à ouvrir : pas de lien");
+    assert.deepStrictEqual(errs, []); await p.close(); srv.close(); ok.push("listes longues");
+  }
   console.log("widgets ok :", ok.join(", "));
 } finally {
   await browser.close();

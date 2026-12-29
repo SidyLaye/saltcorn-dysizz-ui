@@ -61,6 +61,18 @@ try {
   const [a2, b2] = [await box("#a"), await box("#b")];
   assert.ok(Math.abs(a2.x - b2.x) < 2, "une seule colonne quand la place manque");
   console.log("Présentation navigateur : aide des indicateurs unique, titres de section et intro à leur place, grille sans trou OK");
+
+  // filtres regroupés : ceux montrés tout de suite sont choisis par leur titre, ou par « premier »
+  const montres = async (premier) => {
+    const f = await browser.newPage(), champs = [{ type: "texte", param: "q", titre: "Recherche" }, { param: "src", titre: "Portail" }, { param: "ne", titre: "Négociateur", ...(premier ? { premier: true } : {}) }, { param: "ville", titre: "Commune" }, { param: "j", titre: "Reçu depuis" }];
+    await f.setContent(`<html class="dz-app-ui"><body><div id="page-inner-content"><div class="dz-ecran dz-page"><div class="dz-ecran-titre"><h1>Demandes</h1></div>
+      <div data-dz-widget="tableau" data-vue="filtres" data-source="d" class="dzw-tb"><div class="dzw-tb-filtres">${champs.map((c) => `<label>${c.titre}<select><option></option></select></label>`).join("")}</div></div></div></div></body></html>`);
+    await f.evaluate(([src, c]) => { document.querySelector("[data-dz-widget]").dataset.champs = JSON.stringify(c); window.__dzApplication = { title: "Demandes", layout: "standard", inline_sources: [], sections: [] }; new Function(src)(); }, [script, champs]);
+    await f.waitForTimeout(60);
+    return f.$$eval(".ux-filter-primary label", (l) => l.map((x) => x.firstChild.textContent));
+  };
+  assert.deepEqual(await montres(false), ["Recherche", "Reçu depuis"], "sans « premier » : comme avant");
+  assert.deepEqual(await montres(true), ["Recherche", "Négociateur", "Reçu depuis"], "« premier » : montré tout de suite, à sa place");
 } finally {
   await browser.close();
 }

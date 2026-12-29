@@ -81,6 +81,25 @@ const essais = {
     assert.equal(await p.locator("[data-source=petit] .ux-table-toolbar").count(), 0);
     assert.deepEqual(await p.$$eval("[data-source=grand] .ux-table-toolbar button", (b) => b.map((x) => x.textContent)), ["Compact", "Colonnes"]); await p.close();
   },
+  "« Lignes » dit le nombre de lignes de la page, même hors des choix habituels": async () => {
+    const p = await ouvrir(["40", "50", ""].map((t, i) => bloc("liste", "<div>" + tableau(40) + "</div>", "l" + i, t && `data-dz-page-size="${t}"`)).join(""), { plan: plan([]) });
+    const lu = (i) => p.$eval(`[data-source=l${i}] .ux-table-toolbar select`, (s) => [s.value, [...s.options].map((o) => o.value).join()]);
+    assert.deepEqual([await lu(0), await lu(1), await lu(2)], [["40", "25,40,50,100,200"], ["50", "25,50,100,200"], ["25", "25,50,100,200"]]); await p.close();
+  },
+  "espace : l'onglet ouvert est marqué, le nom de la personne est à part": async () => {
+    const lien = (t, c, actif) => `<li class="nav-item${actif ? " active" : ""}"><a class="nav-link ${c}" href="#">${t}</a></li>`;
+    const p = await ouvrir(`<nav class="navbar navbar-expand-md"><div class="container"><ul class="navbar-nav">${lien("Leads", "dz-espace-onglet", true)}${lien("Agence", "dz-espace-onglet")}${lien("Paul", "disabled dz-espace-nom")}</ul></div></nav>`, { plan: plan([]) });
+    await p.evaluate(() => { document.body.classList.add("dz-espace", "dz-espace-menu"); }); await dort(60);
+    const [ouvert, autre, nom] = await p.$$eval(".nav-link", (e) => e.map((x) => { const c = getComputedStyle(x); return { trait: c.boxShadow, bord: parseFloat(c.borderLeftWidth), gras: Number(c.fontWeight), couleur: c.color }; }));
+    assert.match(ouvert.trait, /inset/, "un trait sous l'onglet ouvert"); assert.equal(autre.trait, "none"); assert.ok(ouvert.gras > autre.gras);
+    assert.ok(nom.bord >= 1 && autre.bord === 0, "un trait fin sépare le nom des onglets"); assert.notEqual(nom.couleur, autre.couleur); await p.close();
+  },
+  "espace : le bien est à droite d'une demande, la photo reste à gauche sur la page d'un bien": async () => {
+    const corps = bloc("fiche", '<dl class="dzw-tb-fiche"><dt>A</dt><dd>b</dd></dl>', "f") + bloc("liste", tableau(2), "l") + bloc("grille", '<div class="dzw-tb-grille"><div class="dzw-tb-tuile">x</div></div>', "g");
+    const cote = async (layout) => { const p = await ouvrir(corps, { plan: { ...plan([{ title: "S", sources: ["g", "f"] }, { title: "T", sources: ["l"] }]), layout } }); await p.evaluate(() => document.body.classList.add("dz-espace")); await dort(60);
+      const g = await boite(p, "[data-source=g]"), f = await boite(p, "[data-source=f]"); await p.close(); return [g.x > f.x, Math.abs(g.y - f.y) < 4]; };
+    assert.deepEqual(await cote("standard"), [true, true]); assert.deepEqual(await cote("property"), [false, true]);
+  },
   "fiches : pas de trou à côté d'une carte": async () => {
     const f = (s, h) => bloc("fiche", `<dl class="dzw-tb-fiche" style="height:${h}px"><dt>A</dt><dd>b</dd></dl>`, s);
     const p = await ouvrir(`<h1>T</h1>${f("a", 80)}${bloc("liste", "<div>" + tableau(2) + "</div>", "l")}${bloc("fiche", '<h3>Actions</h3><dl class="dzw-tb-fiche"><dd class="plein"><a class="dzw-tb-action">Un</a></dd><dd class="plein"><a class="dzw-tb-action">Deux</a></dd></dl>', "act")}`,

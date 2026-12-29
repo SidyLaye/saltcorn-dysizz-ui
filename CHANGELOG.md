@@ -2,6 +2,28 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions [SemVer](https://semver.org/lang/fr/).
 
+## 3.17.0
+
+### Ajouté
+- Espace : des écrans ouverts depuis un autre outil de la maison, sans compte Saltcorn, limités à ce qui concerne la personne (`/dysizz/espace/…`, réglage « Espace ouvert depuis un autre outil »). La limite porte sur les lignes, les choix des filtres, les totaux, les colonnes et les blocs : rien n'indique qu'il existe autre chose. Lecture seule, accès d'une heure renouvelé par l'autre outil. Description : `docs/ECRANS.md` § 9.
+- Espace : plusieurs onglets en haut de page selon le profil (`menu`), l'onglet ouvert est marqué, le nom de la personne est à part. Une page dont une source lit une table que le périmètre ne sait pas limiter n'existe pas pour cette personne, et son onglet non plus.
+- Sources de type liste : `comptes`, le nombre ou la somme des lignes liées d'une autre table, triable.
+- Filtre `existe` : les lignes qui ont, ou n'ont pas, de ligne liée dans une autre table.
+- Vue `grille` : `lien_si`, une tuile cliquable seulement si un champ de la ligne le dit.
+- Sources de données groupées : `"ordre": "cle"` range les groupes par nom (sans ce réglage : du plus grand au plus petit, comme avant).
+- Filtres : réglage `premier: true` pour garder un filtre visible au lieu de le ranger sous « Tous les filtres ».
+
+### Changé
+- `limite` d'une source groupée : 3 000 au plus (avant : 500). Sans réglage, toujours 50.
+
+### Corrigé
+- Une liste de choix de plus de 200 noms était coupée à 200 : elle est complète.
+- « Lignes » affichait 25 quand la page en montrait un autre nombre (40, par exemple).
+- Le titre d'une colonne de nombres est aligné sur ses nombres.
+- Un numéro illisible dans l'adresse (`?id=abc`) ne rend aucune ligne, au lieu d'une erreur.
+
+Sans le réglage « espace », ces adresses répondent « introuvable » ; les corrections, elles, valent pour tous les écrans.
+
 ## 3.16.0
 
 ### Ajouté

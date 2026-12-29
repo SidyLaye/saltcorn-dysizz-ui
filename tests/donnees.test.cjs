@@ -220,6 +220,19 @@ const refus = async (p, code) => { try { await p; } catch (e) { assert.strictEqu
     src("enfcle", { table: "lead", type: "liste", champs: ["source"], par_page: 1, tri: "id", sens: "asc", enfants: { meme_source: { table: "lead", ref: "source", cle: "source", fn: "count" } } });
     assert.strictEqual((await lire("enfcle")).lignes[0].meme_source, 10, "enfants rattachés par une autre colonne");
 
+    /* ── comptes : nombre ou somme lus dans une autre table, triables ; « existe » : a au moins une ligne liée ── */
+    src("comptes", { table: "lead", type: "liste", champs: ["source"], tris: ["id", "noms", "plus"], tri: "noms", sens: "desc", par_page: 3,
+      comptes: { noms: { table: "lead_champ", ref: "lead", cle: "id", si: { nom_champ: "nom" } }, plus: { table: "lead", ref: "source", cle: "source", fn: "sum", champ: "prix" }, rien: { table: "lead_champ", ref: "lead", cle: "id", si: { nom_champ: "absent" } } },
+      filtres: { martin: { mode: "existe", champ: "id", table: "lead_champ", valeur: "lead", si: { valeur: "Martin" } } } });
+    r = await lire("comptes");
+    assert.deepStrictEqual(r.lignes.map((l) => l.noms), [2, 1, 1], "triés par nombre"); assert.strictEqual(r.lignes[0].id, 1); assert.strictEqual(r.lignes[0].rien, 0, "aucune ligne liée : 0"); assert.strictEqual(r.total, 30);
+    assert.ok(r.tris.includes("noms") && r.lignes.every((l) => l.plus > 1e5));
+    assert.strictEqual((await lire("comptes", { sens: "asc" })).lignes[0].noms, 1);
+    assert.deepStrictEqual([(await lire("comptes", { martin: "1" })).total, (await lire("comptes", { martin: "0" })).total, (await lire("comptes", { martin: "autre" })).total], [1, 29, 30]);
+    for (const c of [{ x: { table: "absente", ref: "lead", cle: "id" } }, { x: { table: "lead_champ", ref: "absent", cle: "id" } }, { x: { table: "lead_champ", ref: "lead", cle: "absent" } }, { source: { table: "lead_champ", ref: "lead", cle: "id" } }, { x: { table: "lead_champ", ref: "lead", cle: "id", fn: "sum" } }, { x: { table: "lead_champ", ref: "lead", cle: "id", fn: "max", champ: "valeur" } }]) {
+      src("mauvais", { table: "lead", type: "liste", comptes: c }); await refus(lire("mauvais"), 500);
+    }
+
     /* ── droits ── */
     r = await lire("resume", {}, staff);
     assert.strictEqual(r.valeurs.total, 30, "staff lit une source ouverte au staff");
@@ -228,6 +241,10 @@ const refus = async (p, code) => { try { await p; } catch (e) { assert.strictEqu
     await refus(lire("secret", {}, staff), 403);
     src("fuite", { table: "lead", type: "liste", enfants: { x: { table: "secret", ref: "id", champ: "x" } } });
     await refus(lire("fuite", {}, staff), 403);
+    src("fuitecompte", { table: "lead", type: "liste", comptes: { x: { table: "secret", ref: "id", cle: "id" } } });
+    await refus(lire("fuitecompte", {}, staff), 403);
+    src("fuiteexiste", { table: "lead", type: "liste", filtres: { x: { mode: "existe", champ: "id", table: "secret", valeur: "id" } } });
+    await refus(lire("fuiteexiste", {}, staff), 403);
     src("reservee", { table: "lead" }, { role_min: 1 });
     await refus(lire("reservee", {}, staff), 403);
     await refus(lire("absente"), 404);

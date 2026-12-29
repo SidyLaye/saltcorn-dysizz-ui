@@ -73,6 +73,7 @@ css("tableau", `.dzw-tb-case{width:34px;text-align:center}.dzw-tb-case input{wid
 .dzw-tb-table tr[data-href]{cursor:pointer}
 .dzw-tb-table tr[data-href]:hover td{background:color-mix(in srgb,var(--dz-primary,#2563eb) 5%,transparent)}
 .dzw-tb-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+.dzw-tb-table th.num{text-align:right}
 .dzw-tb-pied{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;font-size:.8rem;flex-wrap:wrap}
 .dzw-tb-pied button{border:1px solid var(--dz-border,#e5e7eb);background:var(--dz-surface,#fff);color:inherit;border-radius:8px;padding:5px 11px;cursor:pointer;min-height:34px}
 .dzw-tb-pied button:disabled{opacity:.4;cursor:default}
@@ -288,18 +289,32 @@ const ecrireUrl = (obj) => {
 };
 window.addEventListener("popstate", () => window.dispatchEvent(new Event("dz:filtres")));
 
+/* dans un espace (src/espace.js), les données viennent de son adresse ; accès terminé : la page est rechargée et le serveur le renouvelle */
+const DONNEES = window.__dzDonnees || "/dysizz/donnees/";
 const charger = async (source, params) => {
-  const r = await fetch(`/dysizz/donnees/${encodeURIComponent(source)}?${new URLSearchParams(ecritRecemment() ? { ...params, _dz_frais: "1" } : params)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+  const r = await fetch(`${DONNEES}${encodeURIComponent(source)}?${new URLSearchParams(ecritRecemment() ? { ...params, _dz_frais: "1" } : params)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+  if (r.status === 401 && window.__dzDonnees) { location.reload(); return new Promise(() => {}); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erreur || `HTTP ${r.status}`);
   return j;
 };
 
+/* toutes les lignes d'une liste, au-delà des 200 que le serveur rend au plus par page (10 pages au plus) ; un « par_page » demandé exprès est gardé */
+const chargerTout = async (source, params = {}) => {
+  const d = await charger(source, { par_page: 200, ...params });
+  if (!Array.isArray(d.lignes) || d.type !== "liste" || params.par_page || params.page) return d;
+  for (let page = 2; d.lignes.length < d.total && page <= 10; page++) {
+    const { lignes = [] } = await charger(source, { par_page: 200, ...params, page });
+    if (!lignes.length) break;
+    d.lignes.push(...lignes);
+  }
+  return d;
+};
 /* listes des filtres lues dans une source : une fois par page (la barre est redessinée à chaque filtre) */
 const LISTES = new Map();
 const listeSource = (source, params) => {
   const k = source + "?" + (params || "");
-  if (!LISTES.has(k)) LISTES.set(k, charger(source, { par_page: 200, ...(params ? Object.fromEntries(new URLSearchParams(params)) : {}) }).catch((e) => { LISTES.delete(k); throw e; }));
+  if (!LISTES.has(k)) LISTES.set(k, chargerTout(source, params ? Object.fromEntries(new URLSearchParams(params)) : {}).catch((e) => { LISTES.delete(k); throw e; }));
   return LISTES.get(k);
 };
 
@@ -307,7 +322,7 @@ const listeSource = (source, params) => {
 const LIBELLES = new Map();
 const libellesDe = (source, cle, champ) => {
   const k = `${source}|${cle}|${champ}`;
-  if (!LIBELLES.has(k)) LIBELLES.set(k, charger(source, { par_page: 200 }).then((d) => Object.fromEntries((d.lignes || []).map((l) => [String(l[cle]), l[champ]]))).catch(() => ({})));
+  if (!LIBELLES.has(k)) LIBELLES.set(k, chargerTout(source).then((d) => Object.fromEntries((d.lignes || []).map((l) => [String(l[cle]), l[champ]]))).catch(() => ({})));
   return LIBELLES.get(k);
 };
 
@@ -811,7 +826,7 @@ const vueListe = (el, d, o, etat) => {
     h("thead", {}, h("tr", {}, o.selection ? h("th", { class: "dzw-tb-case" }, caseTout(lignes, o, etat)) : null, cols.map((c, i) => {
       const triable = c.tri !== false && !c.bouton && (!Array.isArray(d.tris) || d.tris.includes(c.champ)), on = i === colTri;
       const trier = triable ? () => { etat.tri = c.champ; etat.sens = d.tri === c.champ && d.sens === "desc" ? "asc" : "desc"; etat.page = 1; etat.relire("force"); } : null;
-      return h("th", { "data-tri": triable ? c.champ : null, class: on ? "on" : null, scope: "col", "aria-sort": on ? (d.sens === "asc" ? "ascending" : "descending") : null, tabindex: triable ? 0 : null,
+      return h("th", { "data-tri": triable ? c.champ : null, class: [on ? "on" : "", numeriques.has(c.champ) ? "num" : ""].join(" ").trim() || null, scope: "col", "aria-sort": on ? (d.sens === "asc" ? "ascending" : "descending") : null, tabindex: triable ? 0 : null,
         onclick: trier, onkeydown: trier ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); trier(); } } : null,
       }, c.bouton ? c.titre || "" : c.titre ?? c.champ, on ? (d.sens === "asc" ? " ▲" : " ▼") : "");
     }))),
@@ -855,7 +870,8 @@ const vueGrille = (el, d, o, etat) => {
   if (!lignes.length) return h("div", { class: "dzw-tb-vide" }, o.vide || "Aucun résultat avec ces filtres.");
   const t = o.tuile || {};
   const grille = h("div", { class: "dzw-tb-grille" }, lignes.map((l) => {
-    const href = o.lien ? lienDe(o.lien, l) : null;
+    /* « lien_si » : condition pour que la tuile s'ouvre (la page derrière peut ne pas exister pour cette ligne) */
+    const href = o.lien && vrai(t.lien_si, l) ? lienDe(o.lien, l) : null;
     const b = (t.badges || []).filter((x) => vrai(x.si, l));
     return h(href ? "a" : "div", { class: "dzw-tb-tuile", href },
       t.image && l[t.image] ? h("div", { class: "img", style: { backgroundImage: `url("${String(l[t.image]).replace(/"/g, "")}")` } }) : h("div", { class: "img vide" }, t.initiales ? modele(t.initiales, l, o).slice(0, 2) : ""),

@@ -25,8 +25,9 @@ const TYPES = ["agregat", "serie", "liste"];
 const FNS = ["count", "taux", "countunique", "sum", "avg", "min", "max", "mediane", "duree_moyenne", "duree_mediane"];
 const PAS = { heure: "hour", jour: "day", semaine: "week", mois: "month", annee: "year" };
 const PERIODES = { aujourdhui: 0, "7j": 7, "30j": 30, "90j": 90, "12m": 365 };
-const MAX_LIGNES = 500;
+const MAX_LIGNES = 3000; /* groupes d'une source, au plus (« limite » : 50 sans réglage) */
 const TIMEOUT_MS = 5000;
+const ENTIER = /^-?\d{1,15}$/; /* un numéro lisible ; le reste ne correspond à aucune ligne */
 
 /* ── stockage ──────────────────────────────────────────────────────────── */
 const ensureTable = async () => {
@@ -128,7 +129,7 @@ const valider = (def) => {
       if (!champOk(table, spec.champ)) { err.push(`filtre « ${param} » : champ « ${spec.champ} » inconnu`); continue; }
       if (spec.mode === "periode" && !estDate(table, spec.champ)) err.push(`filtre « ${param} » : « ${spec.champ} » n'est pas une date`);
       const t = typeDe(table, spec.champ);
-      plan.filtres[param] = { mode: spec.mode, champ: spec.champ, texte: ["String", "HTML"].includes((t && t.name) || t) };
+      plan.filtres[param] = { mode: spec.mode, champ: spec.champ, texte: ["String", "HTML"].includes((t && t.name) || t), entier: ((t && t.name) || t) === "Integer" };
       /* noms des paramètres de période (par défaut du, au, periode, j) */
       if (spec.mode === "periode") for (const k of ["du", "au", "jours", "raccourci"]) if (spec[k] && /^[a-z][a-z0-9_]{0,20}$/.test(spec[k])) plan.filtres[param][k] = spec[k];
     } else if (spec.mode === "lien") {
@@ -157,7 +158,14 @@ const valider = (def) => {
         if (options[String(spec.defaut)]) plan.filtres[param].defaut = String(spec.defaut);
         else err.push(`filtre « ${param} » : défaut « ${spec.defaut} » absent des options`);
       }
-    } else err.push(`filtre « ${param} » : mode doit être egal, periode, vide, cherche, min, max, commence, choix, lien ou sauf`);
+    } else if (spec.mode === "existe") {
+      /* ?x=1 : lignes qui ont au moins une ligne liée dans une autre table ; ?x=0 : celles qui n'en ont aucune
+         ex. les biens qui ont reçu une demande : { mode: "existe", champ: "bien", table: "demande", valeur: "bien" } */
+      const lt = Table.findOne({ name: spec.table });
+      if (!champOk(table, spec.champ) || !lt || !champOk(lt, spec.valeur)) { err.push(`filtre « ${param} » : lien vers une table ou un champ inconnu`); continue; }
+      plan.filtres[param] = { mode: "existe", champ: spec.champ, table: lt.name, valeur: spec.valeur, si: validerSi(lt, spec.si, err, `filtre « ${param} »`) };
+      plan.liens = [...(plan.liens || []), { table: lt.name }];
+    } else err.push(`filtre « ${param} » : mode doit être egal, periode, vide, cherche, min, max, commence, choix, lien, sauf ou existe`);
   }
   if (Object.values(plan.filtres).filter((f) => f.mode === "periode").length > 1) err.push("un seul filtre de période par source");
 
@@ -166,8 +174,18 @@ const valider = (def) => {
     if (!champs.includes("id")) champs.unshift("id");
     for (const c of champs) if (!champOk(table, c)) err.push(`champ « ${c} » inconnu dans ${table.name}`);
     plan.champs = champs;
+    /* nombre ou somme des lignes liées d'une autre table, lus en une fois pour toute la liste, et triables :
+       { table, ref, cle, fn: count | sum, champ, si } ; ref = cle ; aucune ligne liée : 0 */
+    plan.comptes = {};
+    for (const [nom, e] of Object.entries(def.comptes || {})) {
+      if (!/^[a-z][a-z0-9_]{0,40}$/.test(nom) || champOk(table, nom)) { err.push(`compte « ${nom} » : nom invalide ou déjà pris par un champ`); continue; }
+      const ct = Table.findOne({ name: e && e.table }), fn = (e && e.fn) || "count";
+      if (!ct || !champOk(ct, e.ref) || !champOk(table, e.cle)) { err.push(`compte « ${nom} » : table, « ref » ou « cle » inconnus`); continue; }
+      if (!["count", "sum"].includes(fn) || (fn === "sum" && !champOk(ct, e.champ))) { err.push(`compte « ${nom} » : fn doit être count, ou sum avec « champ »`); continue; }
+      plan.comptes[nom] = { table: ct.name, ref: e.ref, cle: e.cle, fn, champ: e.champ, si: validerSi(ct, e.si, err, `compte « ${nom} »`) };
+    }
     const tris = [].concat(def.tris || [def.tri || "id"]);
-    for (const c of tris) if (!champOk(table, c)) err.push(`tri « ${c} » inconnu`);
+    for (const c of tris) if (!champOk(table, c) && !Object.hasOwn(plan.comptes, c)) err.push(`tri « ${c} » inconnu`);
     plan.tris = tris;
     plan.tri = def.tri && tris.includes(def.tri) ? def.tri : tris[0];
     plan.sens = def.sens === "asc" ? "asc" : "desc";
@@ -209,6 +227,8 @@ const valider = (def) => {
       plan.groupe = { champ: gg.champ, par: gg.par && PAS[gg.par] ? gg.par : null };
     }
     plan.limite = Math.min(Math.max(+def.limite || 50, 1), MAX_LIGNES);
+    /* « ordre: "cle" » : groupes rangés par nom (une longue liste à choisir), au lieu du plus grand au plus petit */
+    plan.parCle = def.ordre === "cle";
     plan.comparer = !!def.comparer;
   }
   return { err, plan };
@@ -261,8 +281,10 @@ const bornes = (query, tz, f = {}) => {
   return null;
 };
 
-/* filtres de l'URL → objet where (seuls les filtres déclarés) */
-const whereDe = (plan, query, tz, decalage) => {
+/* filtres de l'URL → objet where (seuls les filtres déclarés) ; « garde(table) » : condition imposée aux lignes d'une autre table lue au passage */
+const whereDe = (plan, query, tz, decalage, garde) => {
+  /* une condition vide (celui qui voit tout) donnerait « and () » en SQL */
+  const toutes = (...c) => ({ and: c.filter((x) => x && Object.keys(x).length) });
   const where = { ...plan.fixe };
   const extras = [];
   let periode = null;
@@ -297,8 +319,8 @@ const whereDe = (plan, query, tz, decalage) => {
     }
     if (v === undefined || v === "") continue;
     if (f.mode === "egal") {
-      const vals = String(v).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 50);
-      where[f.champ] = vals.length > 1 ? { in: vals } : vals[0];
+      const vals = String(v).split(",").map((x) => x.trim()).filter(Boolean).slice(0, 50).filter((x) => !f.entier || ENTIER.test(x));
+      where[f.champ] = vals.length === 1 ? vals[0] : { in: vals };
     } else if (f.mode === "min" || f.mode === "max") {
       const n = Number(String(v).replace(",", "."));
       if (!Number.isFinite(n)) continue;
@@ -306,12 +328,18 @@ const whereDe = (plan, query, tz, decalage) => {
       extras.push({ champ: f.champ, texte: f.texte, op: f.mode === "min" ? ">=" : "<=", n });
     } else if (f.mode === "commence") {
       where[f.champ] = { ilike: String(v).slice(0, 40).replace(/[\\%_]/g, (c) => "\\" + c) + "%", fullMatch: true };
-    } else if ((f.mode === "lien" || f.mode === "sauf") && f.entier && !/^-?\d{1,15}$/.test(String(v))) {
+    } else if ((f.mode === "lien" || f.mode === "sauf") && f.entier && !ENTIER.test(String(v))) {
       /* identifiant illisible : aucune ligne pour lien, aucune exclusion pour sauf */
       if (f.mode === "lien") where.and = [...(where.and || []), { [f.champ]: { in: [] } }];
     } else if (f.mode === "lien") {
       const db = require("@saltcorn/data/db");
-      where.and = [...(where.and || []), { [f.champ]: { inSelect: { table: f.table, field: f.valeur, tenant: db.getTenantSchema(), where: { [f.cle]: String(v).slice(0, 100) } } } }];
+      where.and = [...(where.and || []), { [f.champ]: { inSelect: { table: f.table, field: f.valeur, tenant: db.getTenantSchema(), where: toutes({ [f.cle]: String(v).slice(0, 100) }, garde && garde(f.table)) } } }];
+    } else if (f.mode === "existe") {
+      if (v !== "1" && v !== "0") continue;
+      const db = require("@saltcorn/data/db");
+      /* « not in » avec une valeur vide dans la liste ne rendrait rien : les lignes liées sans valeur sont écartées */
+      const ont = { [f.champ]: { inSelect: { table: f.table, field: f.valeur, tenant: db.getTenantSchema(), where: toutes({ not: { [f.valeur]: null } }, f.si, garde && garde(f.table)) } } };
+      where.and = [...(where.and || []), v === "1" ? ont : { not: ont }];
     } else if (f.mode === "sauf") {
       where.and = [...(where.and || []), { not: { [f.champ]: String(v).slice(0, 100) } }];
     } else if (f.mode === "choix") {
@@ -333,11 +361,10 @@ const whereDe = (plan, query, tz, decalage) => {
   return { where, periode, extras };
 };
 
-/* where + conditions numériques, dans le même compteur de paramètres */
-const clause = (where, extras, ph) => {
+/* where + conditions numériques + condition imposée (toujours en plus des filtres, jamais à leur place), dans le même compteur de paramètres */
+const clause = (where, extras, ph, impose) => {
   const parts = [];
-  const w = whereSql(where, ph);
-  if (w) parts.push(w);
+  for (const x of [where, impose]) { const w = whereSql(x, ph); if (w) parts.push(w); }
   for (const x of extras || []) {
     const col = x.texte ? `nullif(replace(regexp_replace(a.${q(x.champ)}::text, '[^0-9,.-]', '', 'g'), ',', '.'), '')::numeric` : `a.${q(x.champ)}`;
     parts.push(`${col} ${x.op} ${ph.push(x.n)}`);
@@ -387,20 +414,22 @@ const lire = async (sql, values) => {
   } finally { c.release(); }
 };
 
-const executer = async (plan, query, user) => {
+/* « garde » (src/espace.js) : table → condition que chaque ligne lue doit remplir, quels que soient les filtres */
+const executer = async (plan, query, user, garde) => {
   const Table = require("@saltcorn/data/models/table");
   const db = require("@saltcorn/data/db");
   const schema = db.getTenantSchemaPrefix();
   const table = Table.findOne({ name: plan.table });
   const tz = fuseau();
   const ph = params();
-  const { where, periode, extras } = whereDe(plan, query, tz, false);
+  const impose = garde ? garde(plan.table) : null;
+  const { where, periode, extras } = whereDe(plan, query, tz, false, garde);
   /* rôle au-dessus du minimum de lecture : seulement ses propres lignes (propriété) */
   if (user.role_id > (table.min_role_read ?? 1)) {
     const r = table.updateWhereWithOwnership(where, user, true);
     if (r && r.notAuthorized) throw Object.assign(new Error("accès refusé"), { code: 403 });
   }
-  const w = clause(where, extras, ph);
+  const w = clause(where, extras, ph, impose);
   const from = `${schema}${q(plan.table)} a${w ? ` where ${w}` : ""}`;
 
   if (plan.type === "liste") {
@@ -421,10 +450,17 @@ const executer = async (plan, query, user) => {
         : `select c.${q(e.champ)} ${base} order by c."id" ${e.fn === "premier" ? "asc" : "desc"} limit 1`;
       cols.push(`(${sub}) as ${q(nom)}`);
     }
+    let liees = "", triSql = `a.${q(tri)}`;
+    Object.entries(plan.comptes).forEach(([nom, e], i) => {
+      const wc = clause(e.si, [], ph, garde ? garde(e.table) : null), valeur = `coalesce(k${i}.dz_n, 0)`;
+      liees += ` left join (select ${q(e.ref)} as dz_cle, ${e.fn === "count" ? "count(*)::int" : `sum(${q(e.champ)})::float8`} as dz_n from ${schema}${q(e.table)}${wc ? ` where ${wc}` : ""} group by 1) k${i} on k${i}.dz_cle = a.${q(e.cle)}`;
+      cols.push(`${valeur} as ${q(nom)}`);
+      if (nom === tri) triSql = valeur;
+    });
     const lim = ph.push(parPage), off = ph.push((page - 1) * parPage);
-    const lignes = await lire(`select ${cols.join(", ")} from ${from} order by a.${q(tri)} ${sens} nulls last, a."id" ${sens} limit ${lim} offset ${off}`, ph.values);
+    const lignes = await lire(`select ${cols.join(", ")} from ${schema}${q(plan.table)} a${liees}${w ? ` where ${w}` : ""} order by ${triSql} ${sens} nulls last, a."id" ${sens} limit ${lim} offset ${off}`, ph.values);
     const ph2 = params();
-    const w2 = clause(where, extras, ph2);
+    const w2 = clause(where, extras, ph2, impose);
     const total = +(await lire(`select count(*) as n from ${schema}${q(plan.table)} a${w2 ? ` where ${w2}` : ""}`, ph2.values))[0].n;
     return { type: "liste", lignes, total, page, par_page: parPage, tri, sens, tris: plan.tris };
   }
@@ -438,8 +474,8 @@ const executer = async (plan, query, user) => {
     const out = { type: "agregat", valeurs: propre(r) };
     if (plan.comparer && periode && periode.du && periode.au) {
       const php = params();
-      const prec = whereDe(plan, query, tz, true);
-      const wp = clause(prec.where, prec.extras, php);
+      const prec = whereDe(plan, query, tz, true, garde);
+      const wp = clause(prec.where, prec.extras, php, impose);
       const mp = Object.entries(plan.mesures).map(([nom, m]) => `${mesureSql(m, php)} as ${q(nom)}`);
       const rp = (await lire(`select ${mp.join(", ")} from ${schema}${q(plan.table)} a${wp ? ` where ${wp}` : ""}`, php.values))[0] || {};
       out.precedent = propre(rp);
@@ -452,7 +488,7 @@ const executer = async (plan, query, user) => {
   const cle = par
     ? `to_char(date_trunc('${PAS[par]}', a.${q(g.champ)} at time zone ${ph.push(tz)}), '${par === "heure" ? "YYYY-MM-DD\"T\"HH24" : "YYYY-MM-DD"}')`
     : `a.${q(g.champ)}`;
-  const ordre = par ? "1 asc" : `2 desc nulls last`;
+  const ordre = par || plan.parCle ? "1 asc" : `2 desc nulls last`;
   const rows = await lire(`select ${cle} as cle, ${mesures.join(", ")} from ${from} group by 1 order by ${ordre} limit ${plan.type === "serie" ? 2000 : plan.limite}`, ph.values);
   let lignes = rows.map((r) => ({ cle: r.cle, ...propre(r) }));
   if (plan.type === "serie" && (par === "jour" || par === "semaine" || par === "mois")) lignes = remplir(lignes, par, periode, noms);
@@ -501,7 +537,7 @@ const peutLire = (plan, user) => {
   /* table principale : rôle suffisant, ou propriété des lignes (vérifiée à l'exécution) */
   const principale = user.role_id <= (t.min_role_read ?? 1) || (user.role_id < 100 && !!(t.ownership_field_id || t.ownership_formula));
   /* tables enfants : rôle suffisant, sans exception */
-  const enfants = [...Object.values(plan.enfants || {}), ...Object.values(plan.parents || {}), ...(plan.liens || [])].every((e) => { const c = Table.findOne({ name: e.table }); return c && user.role_id <= (c.min_role_read ?? 1); });
+  const enfants = [...Object.values(plan.enfants || {}), ...Object.values(plan.parents || {}), ...Object.values(plan.comptes || {}), ...(plan.liens || [])].every((e) => { const c = Table.findOne({ name: e.table }); return c && user.role_id <= (c.min_role_read ?? 1); });
   return principale && enfants;
 };
 
@@ -542,4 +578,4 @@ const route = async (req, res) => {
   }
 };
 
-module.exports = { TABLE, NOM_RE, ensureTable, valider, executer, lireSource, route, cacheVider, trouver, _enUtc: enUtc, _bornes: bornes };
+module.exports = { TABLE, NOM_RE, champOk, validerSi, ensureTable, valider, executer, lireSource, route, cacheVider, trouver, _enUtc: enUtc, _bornes: bornes };

@@ -192,6 +192,8 @@ const configuration_workflow = () =>
               { name: "custom_css", label: "CSS en plus (optionnel)", type: "String", fieldview: "textarea",
                 sublabel: "Chargé après le kit, pour les retouches propres à ce tenant" },
               { name: "application_ui", label: "Présentation des applications (JSON)", type: "String", fieldview: "textarea", default: "" },
+              { name: "espace", label: "Espace ouvert depuis un autre outil (JSON)", type: "String", fieldview: "textarea", default: "",
+                sublabel: "Pages montrées sans compte, limitées à la personne (docs/ECRANS.md § 9). Vide : fermé" },
             ],
           }),
       },
